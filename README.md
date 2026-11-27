@@ -53,6 +53,29 @@ open build/Annona.app
 
 启动后**没有 Dock 图标**，图标在菜单栏右侧。
 
+### 发版
+
+版本号**自动来自 git tag**，不用手改 `Info.plist`：
+
+```bash
+git tag v0.1.0
+./scripts/build-app.sh release      # → 0.1.0 (构建号)
+```
+
+| Info.plist 键 | 来源 |
+|---|---|
+| `CFBundleShortVersionString` | 最近一个 tag（`v0.1.0` → `0.1.0`） |
+| `CFBundleVersion` | 提交数，单调递增（Apple 对构建号的要求） |
+
+需要临时指定时：
+
+```bash
+ANNONA_VERSION=0.2.0-rc1 ANNONA_BUILD=120 ./scripts/build-app.sh release
+```
+
+版本是在**打包时注入 App Bundle 的副本**，源文件 `Resources/Info.plist` 里的版本只是占位——
+这样可以避免「忘了改版本号就发版」。
+
 ### 首次运行被 Gatekeeper 拦了？
 
 本项目未做公证（公证需要每年 $99 的 Apple Developer Program）。如果双击提示「无法验证开发者」：

@@ -29,9 +29,9 @@ enum AppInfo {
 
     /// GitHub 仓库（owner/repo）。更新检查与「问题反馈」都用它。
     ///
-    /// 发布前改成真实仓库；没改的话检查更新会拿到 404，
-    /// 界面上会明确显示「尚未发布」而不是含糊的失败。
-    static let repo = "shaun/annona"
+    /// 仓库还没发过 release 时，检查更新会拿到 404，
+    /// 界面上明确显示「尚未发布正式版本」而不是含糊的失败。
+    static let repo = "qcjackman/annona"
 
     static var repoURL: URL? { URL(string: "https://github.com/\(repo)") }
     static var releasesURL: URL? { URL(string: "https://github.com/\(repo)/releases") }

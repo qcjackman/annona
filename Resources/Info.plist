@@ -23,7 +23,7 @@
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHumanReadableCopyright</key>
-    <string>Apache-2.0 · github.com/&lt;you&gt;/annona</string>
+    <string>Apache-2.0 · github.com/qcjackman/annona</string>
     <key>NSSupportsAutomaticTermination</key>
     <false/>
     <key>NSSupportsSuddenTermination</key>
