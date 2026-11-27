@@ -352,7 +352,9 @@ struct OverviewPanel: View {
             .help("立即刷新")
 
             Button {
-                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+                // 不走 sendAction("showSettingsWindow:")：本 App 没有主窗口，
+                // 面板又挂在 popover 里，响应链上找不到处理者，点了没反应。
+                SettingsWindowController.shared.show()
             } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .medium))

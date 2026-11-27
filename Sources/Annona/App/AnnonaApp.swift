@@ -14,9 +14,10 @@ struct AnnonaApp: App {
         // 不用 `MenuBarExtra`：它的窗口高度在首次显示后就定死，
         // 面板内容变化（展开省份浮层、进入详情页）时窗口不会跟着变，
         // 结果是底部空白或被迫滚动。
+        // 设置窗口由 SettingsWindowController 自己建（原因见那个文件）。
+        // 这里保留一个空 Settings scene：SwiftUI App 至少要有一个 Scene。
         Settings {
-            SettingsView()
-                .environmentObject(AppState.shared)
+            EmptyView()
         }
     }
 }
@@ -53,10 +54,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await UpdateChecker.shared.check()
                 print("更新检查结果：\(UpdateChecker.shared.status.text)")
                 PanelRenderer.renderAboutSettings(to: "/tmp/annona-about.png")
+                PanelRenderer.renderSettings(to: "/tmp/annona-settings.png")
                 exit(0)
             }
             return
         }
+        // 自检：程序化打开设置窗口，验证它真能出来
+        if CommandLine.arguments.contains("--show-settings") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(0.4))
+                SettingsWindowController.shared.show()
+                try? await Task.sleep(for: .seconds(0.8))
+                print("设置窗口：\(SettingsWindowController.shared.debugState)")
+                if !CommandLine.arguments.contains("--hold") { exit(0) }
+            }
+            return
+        }
+
         // 自检：程序化打开弹层并打印真实窗口尺寸，验证高度是否随内容自适应
         if CommandLine.arguments.contains("--show-panel") {
             NSApp.setActivationPolicy(.accessory)
@@ -184,10 +198,13 @@ struct SettingsView: View {
             }
 
             Section("我的车") {
+                // Form 会给 TextField 自带一个 label 位；HStack 里再写 label 就会重复，
+                // 表现为「50  50 升」。所以 placeholder 留空 + labelsHidden。
                 HStack {
                     Text("油箱容量")
                     Spacer()
-                    TextField("50", value: $state.tankCapacity, format: .number)
+                    TextField("", value: $state.tankCapacity, format: .number)
+                        .labelsHidden()
                         .frame(width: 60)
                         .multilineTextAlignment(.trailing)
                     Text("升").foregroundStyle(.secondary)
@@ -195,7 +212,8 @@ struct SettingsView: View {
                 HStack {
                     Text("百公里油耗")
                     Spacer()
-                    TextField("7.5", value: $state.fuelConsumption, format: .number)
+                    TextField("", value: $state.fuelConsumption, format: .number)
+                        .labelsHidden()
                         .frame(width: 60)
                         .multilineTextAlignment(.trailing)
                     Text("升 / 100km").foregroundStyle(.secondary)
@@ -214,14 +232,8 @@ struct SettingsView: View {
                 }
             }
 
-            Section("指标") {
-                Button("恢复默认指标组合") {
-                    state.visibleMetricIDs = MetricCatalog.defaultVisible
-                }
-            }
-
             Section("数据源") {
-                Text("油价来自「搜油价」（robots 允许抓取），价格与各省发改委公告逐项核对一致；调价日历同源。")
+                Text("油价与调价日历均来自「搜油价」，价格已与各省发改委公告逐项核对。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
