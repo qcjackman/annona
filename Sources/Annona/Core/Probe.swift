@@ -14,13 +14,7 @@ enum Probe {
         print("# Annona 数据源探针 \(stamp)")
 
         var providers: [QuoteProvider] = [
-            SoyoujiaOilProvider(),   // 油价主源
-            FuelEventProvider(),     // 调价日历
-            GoldApiProvider(),
-            EcbFxProvider(),
-            SinaGoldProvider(),      // B 级：交易所官方牌价（默认关闭，仅探针验证）
-            TencentGoldProvider(),
-            SGEProvider()
+            SoyoujiaOilProvider()    // 4 个标号（含历史调价序列）
         ]
         // `--mock` 时把演示数据源也跑一遍，用于回归检查（例如涨跌符号写反）
         if CommandLine.arguments.contains("--mock") {

@@ -241,6 +241,53 @@ struct SoyoujiaOilProvider: QuoteProvider {
         return ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // MARK: - 全国 31 省横向对比
+
+    struct ProvincePrice: Sendable {
+        let name: String
+        let price: Double
+    }
+
+    /// 抓首页的全国 31 省价格表（92#）。
+    ///
+    /// 首页与省级页是两个 URL：首页给全国 31 行（71KB），省级页给单省的价格卡 + 历史（565KB）。
+    /// 为了「本省在全国排第几」这一条，值得多这一次请求——这也是只有油价能做到的事，
+    /// 金价汇率都是全国一个数，根本没有横向对比的余地。
+    static func fetchNationTable() async throws -> [ProvincePrice] {
+        let html = try await HTTP.text(base, timeout: 20)
+        return parseNationTable(html)
+    }
+
+    static func parseNationTable(_ html: String) -> [ProvincePrice] {
+        // 每行按 `<a href="/slug"` 切块，块内是「省名 + 8 个 flex-1 数值」
+        let rowMarker = #"<a href="/[a-z]+"[^>]*>"#
+        guard let rowRegex = try? NSRegularExpression(pattern: rowMarker) else { return [] }
+        let ns = html as NSString
+        let hits = rowRegex.matches(in: html, range: NSRange(location: 0, length: ns.length))
+        guard !hits.isEmpty else { return [] }
+
+        var out: [ProvincePrice] = []
+        for (idx, hit) in hits.enumerated() {
+            let start = hit.range.location
+            let end = idx + 1 < hits.count ? hits[idx + 1].range.location : min(start + 2000, ns.length)
+            let row = ns.substring(with: NSRange(location: start, length: end - start))
+
+            guard let name = firstGroup(row, pattern: #"truncate">([^<]{2,10})</span>"#) else { continue }
+
+            // 列序：89 / 92 / 95 / 98 / 0 / -10 / -20 / -35，取第 2 个
+            let cellPattern = #"flex-1 text-center[^"]*">([^<]*)</div>"#
+            guard let cellRegex = try? NSRegularExpression(pattern: cellPattern) else { continue }
+            let rowNS = row as NSString
+            let cells = cellRegex.matches(in: row, range: NSRange(location: 0, length: rowNS.length))
+            guard cells.count > 1 else { continue }
+            let raw = rowNS.substring(with: cells[1].range(at: 1)).trimmingCharacters(in: .whitespaces)
+            guard let price = Double(raw) else { continue }
+
+            out.append(ProvincePrice(name: name, price: price))
+        }
+        return out
+    }
+
     // MARK: - 省份 → slug
 
     static func slug(for province: String) -> String {

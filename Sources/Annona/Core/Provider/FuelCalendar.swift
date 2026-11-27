@@ -27,30 +27,33 @@ import Foundation
 /// **不把「元/吨」折算成「元/升」。** 发改委的吨升换算系数不公开
 /// （440 元/吨实际对应 92# 约 0.35 元/升，简单除 1379 只能得到 0.32），
 /// 自己折算就是编造精度。界面直接给「汽油↓440 元/吨」，这是公告原文。
-struct FuelEventProvider: QuoteProvider {
-
-    let metricIDs: [MetricID] = [.fuelEvent]
-    let ttl: TimeInterval = 2 * 3600
+enum FuelCalendar {
 
     static let endpoint = "https://www.soyoujia.cn/tiaojia"
 
-    struct Entry {
+    struct Entry: Sendable, Identifiable {
         let date: Date
         let weekday: String        // 周五 / 周六
         let result: String         // 未公布 / 不作调整 / 汽油每吨下跌440元,...
         var isPending: Bool { result.contains("未公布") }
+        var id: Date { date }
     }
 
-    func fetch(context: FetchContext) async throws -> [Quote] {
-        let html = try await HTTP.text(Self.endpoint, timeout: 20)
-        let entries = Self.parse(html)
+    /// 抓取并解析调价日历
+    static func fetchEntries() async throws -> [Entry] {
+        let html = try await HTTP.text(endpoint, timeout: 20)
+        let entries = parse(html)
         guard !entries.isEmpty else {
-            throw HTTP.Failure(url: Self.endpoint, status: nil, reason: "调价日历解析为空")
+            throw HTTP.Failure(url: endpoint, status: nil, reason: "调价日历解析为空")
         }
+        return entries
+    }
 
+    /// 由日历算出「倒计时 + 上次结果」这一条指标
+    static func makeQuote(_ entries: [Entry], now: Date) -> Quote {
         let cal = Calendar(identifier: .gregorian)
         // 以「日」为单位比较，避免时刻差异导致当天被判成未来
-        let today = cal.startOfDay(for: context.now)
+        let today = cal.startOfDay(for: now)
 
         // 下次窗口必须是「未公布」的。
         // 只看 date >= today 会把「今天刚生效的那一轮」也当成下次（倒计时变 0 天），
@@ -75,27 +78,35 @@ struct FuelEventProvider: QuoteProvider {
         // 备注：把「下次哪天」和「上次降了多少」一次说清，倒计时才有上下文
         var parts: [String] = []
         if let next {
-            parts.append("下次 \(Self.mmdd(next.date)) \(next.weekday)")
+            parts.append("下次 \(mmdd(next.date)) \(next.weekday)")
         }
-        if let last, !last.result.contains("未公布") {
-            parts.append("上次 \(Self.mmdd(last.date)) \(Self.shortResult(last.result))")
+        if let last {
+            parts.append("上次 \(mmdd(last.date)) \(shortResult(last.result))")
         }
         let note = parts.isEmpty ? nil : parts.joined(separator: " · ")
 
         guard let daysLeft else {
             var q = Quote.unavailable(.fuelEvent)
             q.note = note
-            return [q]
+            return q
         }
 
-        return [Quote(id: .fuelEvent,
-                      value: Double(daysLeft),
-                      change: nil,
-                      changePct: nil,
-                      timestamp: today,
-                      fetchedAt: context.now,
-                      state: .live,
-                      note: note)]
+        return Quote(id: .fuelEvent,
+                     value: Double(daysLeft),
+                     change: nil,
+                     changePct: nil,
+                     timestamp: today,
+                     fetchedAt: now,
+                     state: .live,
+                     note: note)
+    }
+
+    /// 已发生的调价记录，新 → 旧
+    static func history(_ entries: [Entry], now: Date) -> [Entry] {
+        let today = Calendar(identifier: .gregorian).startOfDay(for: now)
+        return entries
+            .filter { $0.date <= today && !$0.isPending }
+            .sorted { $0.date > $1.date }
     }
 
     // MARK: - 解析

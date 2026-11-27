@@ -35,8 +35,11 @@ struct DetailView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     valueBlock
-                    chartBlock
-                    if metricID == .fuel92 || metricID == .fuel95 || metricID == .diesel0 {
+                    if metricID == .fuelEvent {
+                        fuelHistoryBlock
+                    } else {
+                        chartBlock
+                        costBlock
                         eventBlock
                     }
                     sourceBlock
@@ -98,22 +101,14 @@ struct DetailView: View {
                 }
             }
             HStack(spacing: 8) {
-                Text(QuoteFormatter.delta(quote, spec: spec))
-                    .font(Tokens.Font.caption)
-                    .foregroundStyle(deltaColor)
-                if metricID == .london {
-                    Text("日内")
-                        .font(Tokens.Font.micro)
-                        .foregroundStyle(Tokens.textTertiary)
+                if metricID != .fuelEvent {
+                    Text(QuoteFormatter.delta(quote, spec: spec))
+                        .font(Tokens.Font.caption)
+                        .foregroundStyle(deltaColor)
                 }
                 if quote.state == .nochange {
                     Text("本轮未调整")
                         .font(Tokens.Font.micro)
-                        .foregroundStyle(Tokens.textTertiary)
-                }
-                if let semantic = QuoteFormatter.semanticDelta(quote, spec: spec) {
-                    Text("人民币\(semantic)")
-                        .font(Tokens.Font.caption)
                         .foregroundStyle(Tokens.textTertiary)
                 }
                 if quote.state == .stale {
@@ -213,21 +208,119 @@ struct DetailView: View {
     }
 
     private var noHistoryReason: String {
-        switch metricID {
-        case .london:
-            return "Gold API 只提供当前价\n曲线需本地积累一段时间后生成"
-        case .cngoldEst:
-            return "折算金价由上两项实时计算\n历史曲线随伦敦金积累"
-        case .au9999, .autd:
-            return "交易所行情源只提供当日分时\n关闭状态下无历史数据"
-        default:
-            return "该数据源未提供历史序列"
-        }
+        "该省暂无可解析的调价历史\n可打开来源页面核对"
     }
 
     private var chartColor: Color {
         guard let first = quote.series.first, let last = quote.series.last else { return Tokens.flat }
         return Tokens.deltaColor(for: last - first)
+    }
+
+    /// 调价历史：近几次调价的日期与结果。
+    ///
+    /// 这个指标原本只有一个「14 天」，配一张空图表——信息量还不如列表。
+    /// 真正有用的是「今年降了几次、每次降多少」，所以详情页改成时间线。
+    @ViewBuilder
+    private var fuelHistoryBlock: some View {
+        let items = Array(state.fuelHistory.prefix(10))
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Divider().overlay(Tokens.hairline).padding(.vertical, 16)
+
+                HStack {
+                    Text("历次调价")
+                        .font(Tokens.Font.micro)
+                        .foregroundStyle(Tokens.textTertiary)
+                    Spacer()
+                    Text("近 \(items.count) 次")
+                        .font(Tokens.Font.micro)
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                .padding(.bottom, 4)
+
+                ForEach(items) { entry in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(FuelCalendar.mmdd(entry.date))
+                            .font(Tokens.Font.microMono)
+                            .foregroundStyle(Tokens.textTertiary)
+                            .frame(width: 42, alignment: .leading)
+                        Text(FuelCalendar.shortResult(entry.result))
+                            .font(Tokens.Font.caption)
+                            .foregroundStyle(historyColor(entry.result))
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(entry.weekday)
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.textDisabled)
+                    }
+                    .padding(.vertical, 5)
+                }
+            }
+        }
+    }
+
+    private func historyColor(_ result: String) -> Color {
+        if result.contains("上涨") { return Tokens.up }
+        if result.contains("下跌") { return Tokens.down }
+        return Tokens.textSecondary
+    }
+
+    /// 按当前价格测算加油成本。
+    ///
+    /// 参数（油箱容量、百公里油耗）来自设置，默认 50 L / 7.5 L，不联网。
+    /// 这是「只做油价」之后才值得做的事——金价加不了"加满一箱多少钱"。
+    @ViewBuilder
+    private var costBlock: some View {
+        if metricID.isGrade, let price = quote.value {
+            let tank = state.tankCapacity
+            let consumption = state.fuelConsumption
+
+            VStack(alignment: .leading, spacing: 0) {
+                Divider().overlay(Tokens.hairline).padding(.vertical, 16)
+
+                Text("按当前价格测算")
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textTertiary)
+
+                costRow("加满一箱（\(trim(tank)) L）", money(price * tank))
+
+                costRow("每公里油费",
+                        money(price * consumption / 100) + "  ·  \(trim(consumption)) L/100km")
+
+                if let change = quote.change, abs(change) >= 0.000_001 {
+                    let diff = abs(change) * tank
+                    let isCheaper = change < 0
+                    costRow("本次调价（\(trim(tank)) L）",
+                            (isCheaper ? "省 " : "多花 ") + money(diff),
+                            isCheaper ? Tokens.down : Tokens.up)
+                }
+            }
+        }
+    }
+
+    private func costRow(_ label: String, _ value: String, _ color: Color = Tokens.textPrimary) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(Tokens.Font.caption)
+                .foregroundStyle(Tokens.textSecondary)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(value)
+                .font(Tokens.Font.value)
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .padding(.top, 9)
+    }
+
+    private func money(_ v: Double) -> String {
+        "¥" + String(format: "%.2f", v)
+    }
+
+    /// 50.0 → 50；7.5 → 7.5
+    private func trim(_ v: Double) -> String {
+        v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v)
     }
 
     private var eventBlock: some View {

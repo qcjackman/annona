@@ -3,15 +3,11 @@ import Foundation
 // MARK: - 分组
 
 enum MetricGroup: String, CaseIterable, Identifiable, Codable, Sendable {
-    case energy, metal, finance
+    /// 收敛到只做油价后只剩这一个分组。
+    /// 保留枚举而不是直接删字段，是为了后续若加入「油价占收入比」等派生指标时还有归类位。
+    case energy
     var id: String { rawValue }
-    var displayName: String {
-        switch self {
-        case .energy:  return "能源"
-        case .metal:   return "贵金属"
-        case .finance: return "金融"
-        }
-    }
+    var displayName: String { "油价" }
 }
 
 // MARK: - 指标 ID（一旦发布永不复用，见 边界与兜底规范 §7.3）
@@ -21,20 +17,15 @@ enum MetricID: String, CaseIterable, Identifiable, Codable, Sendable {
     case fuel95      = "fuel.95"
     case fuel98      = "fuel.98"
     case diesel0     = "fuel.0"
+    /// 调价窗口（倒计时 + 上次调价结果）
     case fuelEvent   = "fuel.event"
-    case au9999      = "metal.au9999"
-    case jewelry     = "metal.jewelry"
-    case premium     = "metal.premium"
-    case autd        = "metal.autd"
-    case london      = "metal.london"
-    case cngoldEst   = "metal.cngold_est"
-    case usdCny      = "fx.usdcny"
-    case eurCny      = "fx.eurcny"
-    case jpyCny      = "fx.jpycny"
-    case hkdCny      = "fx.hkdcny"
-    case lpr5y       = "rate.lpr5y"
 
     var id: String { rawValue }
+
+    /// 四个油品标号（不含调价窗口）
+    static let grades: [MetricID] = [.fuel92, .fuel95, .fuel98, .diesel0]
+
+    var isGrade: Bool { Self.grades.contains(self) }
 }
 
 // MARK: - 地域
@@ -201,31 +192,9 @@ enum QuoteFormatter {
     /// 涨跌文案。用 U+2212 负号，不用连字符。
     static func delta(_ quote: Quote, spec: MetricSpec) -> String {
         guard let change = quote.change, change.isFinite else { return "—" }
-        if quote.state == .nochange || abs(change) < 0.000_001 {
-            return spec.id == .lpr5y ? "0bp" : "持平"
-        }
+        if quote.state == .nochange || abs(change) < 0.000_001 { return "持平" }
         let arrow = change > 0 ? "↑" : "↓"
-        let magnitude: String
-        if spec.id == .lpr5y {
-            // LPR 用基点，不用百分比
-            magnitude = String(format: "%.0fbp", abs(change) * 100)
-        } else if spec.group == .finance {
-            // 汇率量级太小，用百分比
-            magnitude = String(format: "%.2f%%", abs(quote.changePct ?? 0))
-        } else if abs(change) >= 100 {
-            magnitude = String(format: "%.1f", abs(change))
-        } else {
-            magnitude = String(format: "%.\(spec.decimals)f", abs(change))
-        }
-        return arrow + magnitude
-    }
-
-    /// 汇率需要把「数值涨跌」翻译成「人民币升贬值」
-    static func semanticDelta(_ quote: Quote, spec: MetricSpec) -> String? {
-        guard spec.direction == .inverted,
-              let pct = quote.changePct, abs(pct) > 0.000_001 else { return nil }
-        // USD/CNY 上升 → 人民币贬值
-        return pct > 0 ? "贬值" : "升值"
+        return arrow + String(format: "%.\(spec.decimals)f", abs(change))
     }
 
     static func relativeTime(_ date: Date, now: Date = .now) -> String {
@@ -248,6 +217,14 @@ enum QuoteFormatter {
     /// 油价的 `timestamp` 是**日期粒度**（页面只给「数据更新于 2026-11-27」），
     /// 拿它算「几小时前」会得出「12 小时前」这种误导性结论。
     /// 日粒度就老实说「数据 11-27」，让用户能看出源有没有更新。
+    /// 「11-27」
+    static func dayLabel(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd"
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return f.string(from: date)
+    }
+
     /// 数据时间只到「日」（00:00:00），如油价的「数据更新于 11-27」
     static func isDateGranular(_ quote: Quote) -> Bool {
         let parts = Calendar.current.dateComponents(in: TimeZone(identifier: "Asia/Shanghai")!,

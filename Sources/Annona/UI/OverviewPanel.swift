@@ -1,9 +1,10 @@
 import SwiftUI
 import AppKit
 
-// MARK: - 指标行
+// MARK: - 油品行
 
-struct MetricRow: View {
+/// 一个油品标号：状态点 + 名称 + 价格 + 涨跌
+struct GradeRow: View {
     let spec: MetricSpec
     let quote: Quote
     var onTap: () -> Void
@@ -23,7 +24,6 @@ struct MetricRow: View {
                     .padding(.leading, 7)
                 Spacer(minLength: 8)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    // 币种符号：小一号 + 三级色，能认出来但不抢数字
                     if let symbol = valueSymbol {
                         Text(symbol)
                             .font(Tokens.Font.micro)
@@ -59,17 +59,15 @@ struct MetricRow: View {
     private var dotColor: Color {
         switch quote.state {
         case .unavailable, .stale: return Tokens.control
-        case .nochange:            return Tokens.textTertiary
-        case .closed:              return Tokens.textTertiary
-        default:                   return spec.isDerived ? Tokens.textTertiary : Tokens.warn
+        case .nochange, .closed:   return Tokens.textTertiary
+        default:                   return Tokens.warn
         }
     }
 
     private var nameColor: Color {
         switch quote.state {
-        case .unavailable, .stale: return Tokens.textSecondary
-        case .closed:              return Tokens.textSecondary
-        default:                   return spec.isDerived ? Tokens.textSecondary : Tokens.textPrimary
+        case .unavailable, .stale, .closed: return Tokens.textSecondary
+        default:                            return Tokens.textPrimary
         }
     }
 
@@ -80,7 +78,6 @@ struct MetricRow: View {
         }
     }
 
-    /// 无数据时不给符号——「¥—」比「—」更像坏了
     private var valueSymbol: String? {
         guard quote.value != nil, quote.state != .unavailable else { return nil }
         return spec.currency?.symbol
@@ -88,11 +85,7 @@ struct MetricRow: View {
 
     private var valueText: String {
         guard let value = quote.value, quote.state != .unavailable else { return "—" }
-        if spec.id == .fuelEvent {
-            return "\(Int(value)) 天"
-        }
-        let number = QuoteFormatter.value(value, decimals: spec.decimals)
-        return spec.id == .lpr5y ? number + "%" : number
+        return QuoteFormatter.value(value, decimals: spec.decimals)
     }
 
     private var deltaText: String {
@@ -101,56 +94,33 @@ struct MetricRow: View {
 
     private var deltaColor: Color {
         guard let change = quote.change else { return Tokens.textTertiary }
-        if quote.state == .nochange || abs(change) < 0.000_001 {
-            return Tokens.flat
-        }
+        if quote.state == .nochange || abs(change) < 0.000_001 { return Tokens.flat }
         return Tokens.deltaColor(for: change)
     }
 }
 
-// MARK: - 分组卡
+// MARK: - 油价卡
 
-struct GroupCard: View {
-    let group: MetricGroup
-    let items: [MetricID]
-    let meta: String
+/// 四个标号 + 调价窗口。
+///
+/// 收敛到只做油价后，这张卡就是整个产品的主体，所以调价窗口不再缩在角落——
+/// 「还有几天调价、上次降了多少」是这个产品相对普通查价工具的全部差异。
+struct PriceCard: View {
     @EnvironmentObject private var state: AppState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
-                Text("\(group.displayName) · \(displayMeta)")
-                    .font(Tokens.Font.micro)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .lineLimit(1)
-                if !allMock, let url = groupSourceURL {
-                    Button {
-                        NSWorkspace.shared.open(url)
-                    } label: {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Tokens.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .help("在浏览器中打开数据来源")
-                }
-                Spacer(minLength: 4)
-                Text(trailingMeta)
-                    .font(Tokens.Font.micro)
-                    .foregroundStyle(Tokens.textTertiary)
-                    .lineLimit(1)
-            }
-            .frame(height: Tokens.Size.groupHeaderHeight)
-
-            ForEach(items) { id in
-                MetricRow(spec: MetricCatalog.spec(id), quote: state.quote(id)) {
+            ForEach(MetricID.grades) { id in
+                GradeRow(spec: MetricCatalog.spec(id), quote: state.quote(id)) {
                     state.selectedMetric = id
                 }
             }
 
-            if group == .energy {
-                fuelBanner
-            }
+            Divider()
+                .overlay(Tokens.hairline)
+                .padding(.vertical, 6)
+
+            eventBlock
         }
         .padding(.horizontal, Tokens.Size.cardPaddingH)
         .padding(.vertical, Tokens.Size.cardPaddingV)
@@ -160,60 +130,135 @@ struct GroupCard: View {
         )
     }
 
-    private var allMock: Bool {
-        items.allSatisfy {
-            let q = state.quote($0)
-            return q.isMock && q.state != .unavailable
-        }
-    }
-
-    /// 组头第二段：整组演示时写「演示数据」，否则写数据来源（用户要求标注来源）
-    private var displayMeta: String {
-        allMock ? "演示数据" : sourceLabel
-    }
-
-    private var sourceLabel: String {
-        guard let first = items.first else { return meta }
-        let name = MetricCatalog.spec(first).sourceName
-        let short = name.components(separatedBy: " · ").first ?? name
-        switch short {
-        case "上海黄金交易所":       return "上金所"
-        case "全国银行间同业拆借中心": return "拆借中心"
-        default:                    return short
-        }
-    }
-
-    private var groupSourceURL: URL? {
-        guard let first = items.first,
-              let raw = MetricCatalog.spec(first).sourceURL else { return nil }
-        return URL(string: raw)
-    }
-
-    private var trailingMeta: String {
-        switch group {
-        case .energy:
-            if let d = state.quote(.fuelEvent).value {
-                return "距调价 \(Int(d)) 天"
-            }
-            return "调价日历"
-        case .metal:   return "盘中"
-        case .finance: return "即期"
-        }
-    }
-
-    private var fuelBanner: some View {
+    private var eventBlock: some View {
         let q = state.quote(.fuelEvent)
-        return HStack(spacing: 0) {
-            // 天数已在组头右侧显示，这里不重复；只讲「下次哪天、上次变了多少」
-            Text(q.note ?? (q.value == nil ? "调价日期待定" : "距调价 \(Int(q.value!)) 天"))
-                .font(Tokens.Font.micro)
-                .foregroundStyle(Tokens.bannerText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
+        let days = q.value.map { Int($0) }
+
+        return Button {
+            state.selectedMetric = .fuelEvent
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "clock.badge.checkmark")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Tokens.bannerText)
+                    .padding(.top, 1)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(days.map { "距下次调价 \($0) 天" } ?? "调价日期待定")
+                        .font(Tokens.Font.caption)
+                        .foregroundStyle(Tokens.bannerText)
+                    if let note = q.note {
+                        Text(note)
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.bannerText.opacity(0.72))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Tokens.bannerText.opacity(0.5))
+                    .padding(.top, 3)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Tokens.bannerBG)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Tokens.bannerBorder, lineWidth: 0.5)
+            )
+            .contentShape(Rectangle())
         }
-        .padding(.horizontal, 10)
-        .frame(height: Tokens.Size.bannerHeight)
+        .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 全国对比卡
+
+/// 本省 92# 在全国 31 省中的位置。
+///
+/// 「贵不贵」需要参照系才有意义。光看 8.02 元/升没有感觉，
+/// 但「全国第 20 贵，比新疆贵 0.20、比海南便宜 1.11」立刻就有判断了。
+struct NationCard: View {
+    @EnvironmentObject private var state: AppState
+
+    var body: some View {
+        if let rank = state.nationRank, let me = rank.selfEntry {
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 4) {
+                    Text("全国 92# 对比")
+                        .font(Tokens.Font.micro)
+                        .foregroundStyle(Tokens.textTertiary)
+                    Spacer(minLength: 4)
+                    Text("\(rank.total) 省")
+                        .font(Tokens.Font.micro)
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(me.name)
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Text("¥" + QuoteFormatter.value(me.price, decimals: 2))
+                        .font(Tokens.Font.value)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer(minLength: 4)
+                    Text(positionText(rank))
+                        .font(Tokens.Font.caption)
+                        .foregroundStyle(positionColor(rank))
+                }
+
+                positionBar(rank)
+
+                HStack(spacing: 0) {
+                    Text("最低 \(rank.lowest.name) \(QuoteFormatter.value(rank.lowest.price, decimals: 2))")
+                    Spacer(minLength: 6)
+                    Text("最高 \(rank.highest.name) \(QuoteFormatter.value(rank.highest.price, decimals: 2))")
+                }
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+            }
+            .padding(.horizontal, Tokens.Size.cardPaddingH)
+            .padding(.vertical, Tokens.Size.cardPaddingV)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Tokens.card)
+            )
+        }
+    }
+
+    private func positionText(_ rank: NationRank) -> String {
+        if rank.isPriciest { return "全国最贵" }
+        if rank.isCheapest { return "全国最低" }
+        return "第 \(rank.rankFromHigh) 贵"
+    }
+
+    private func positionColor(_ rank: NationRank) -> Color {
+        if rank.isCheapest { return Tokens.down }       // 便宜对车主是好事
+        if rank.isPriciest { return Tokens.up }
+        return Tokens.textSecondary
+    }
+
+    /// 一根细条标出本省在「最低 ← → 最高」之间的位置
+    private func positionBar(_ rank: NationRank) -> some View {
+        let span = max(rank.spread, 0.01)
+        let fraction = rank.selfEntry.map { ($0.price - rank.lowest.price) / span } ?? 0.5
+
+        return GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Tokens.control)
+                Circle()
+                    .fill(positionColor(rank))
+                    .frame(width: 5, height: 5)
+                    .offset(x: max(0, min(geo.size.width - 5, geo.size.width * fraction - 2.5)))
+            }
+        }
+        .frame(height: 5)
     }
 }
 
@@ -242,7 +287,7 @@ struct OverviewPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            // 31 个省按大区分组。只列 7 个的话，山东、河南这些地方的用户根本选不到自己。
+            // 31 个省按大区分组。只列几个的话，其余地方的用户根本选不到自己。
             Menu(state.province) {
                 ForEach(Province.regions) { region in
                     Section(region.name) {
@@ -278,22 +323,22 @@ struct OverviewPanel: View {
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Tokens.textSecondary)
-                    .rotationEffect(.degrees(state.isRefreshing ? 360 : 0))
-                    .animation(state.isRefreshing
-                               ? .linear(duration: 0.9).repeatForever(autoreverses: false)
-                               : .default, value: state.isRefreshing)
+                    .foregroundStyle(state.isRefreshing ? Tokens.textTertiary : Tokens.textSecondary)
             }
             .buttonStyle(.plain)
             .frame(width: 20, height: 20)
+            .help("立即刷新")
 
-            SettingsLink {
+            Button {
+                NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Tokens.textSecondary)
             }
             .buttonStyle(.plain)
             .frame(width: 20, height: 20)
+            .help("设置")
         }
         .padding(.horizontal, Tokens.Size.panelPadding)
         .frame(height: Tokens.Size.headerHeight)
@@ -313,55 +358,48 @@ struct OverviewPanel: View {
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: Tokens.Size.groupGap) {
-                    ForEach(state.groups, id: \.0) { group, items in
-                        GroupCard(group: group, items: items, meta: groupMeta(group))
-                    }
+                    PriceCard()
+                    NationCard()
                 }
                 .padding(.horizontal, Tokens.Size.panelPadding)
-                .padding(.bottom, 8)
+                .padding(.bottom, 10)
             }
+            .frame(maxHeight: Tokens.Size.panelMaxHeight
+                   - Tokens.Size.headerHeight
+                   - Tokens.Size.footerHeight)
         }
     }
 
     private var emptyState: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            Image(systemName: "square.dashed")
-                .font(.system(size: 26, weight: .light))
+        VStack(spacing: 8) {
+            Image(systemName: "fuelpump.slash")
+                .font(.system(size: 22, weight: .light))
                 .foregroundStyle(Tokens.textTertiary)
-                .padding(.bottom, 16)
-            Text("还没有添加指标")
-                .font(Tokens.Font.bodyMedium)
-                .foregroundStyle(Tokens.textPrimary)
-            Text("选几个你关心的数据，\n我每天帮你看一眼。")
+            Text("还没有选择要显示的指标")
                 .font(Tokens.Font.caption)
-                .foregroundStyle(Tokens.textTertiary)
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
-            Button("恢复默认") {
-                state.visibleMetricIDs = MetricCatalog.defaultVisible
-            }
-            .buttonStyle(.plain)
-            .font(Tokens.Font.caption)
-            .padding(.horizontal, 18)
-            .padding(.vertical, 7)
-            .background(Tokens.textPrimary, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .foregroundStyle(Color(hex: 0x0B0B0C))
-            .padding(.top, 16)
-            Spacer()
+                .foregroundStyle(Tokens.textSecondary)
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: Footer
 
     private var footer: some View {
         HStack(spacing: 6) {
-            Text(state.lastFailure ?? "数据仅供参考 · 以官方发布为准")
+            Text(state.lastFailure ?? "数据仅供参考 · 以发改委公告为准")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(state.lastFailure == nil ? Tokens.textTertiary : Tokens.warn)
                 .lineLimit(1)
+
             Spacer(minLength: 4)
+
+            // 油价的 timestamp 是「数据日期」，比抓取时间更有意义
+            if QuoteFormatter.isDateGranular(state.quote(.fuel92)) {
+                Text("数据 " + QuoteFormatter.dayLabel(state.quote(.fuel92).timestamp))
+                    .font(Tokens.Font.microMono)
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+
             if state.hasMockData {
                 Text("含演示数据")
                     .font(Tokens.Font.micro)
@@ -371,51 +409,25 @@ struct OverviewPanel: View {
                     .background(Tokens.bannerBG, in: Capsule())
                     .overlay(Capsule().stroke(Tokens.bannerBorder, lineWidth: 0.5))
             }
-            Text("\(state.visibleMetricIDs.count) 项")
-                .font(Tokens.Font.microMono)
-                .foregroundStyle(Tokens.textTertiary)
         }
         .padding(.horizontal, Tokens.Size.panelPadding)
         .frame(height: Tokens.Size.footerHeight)
     }
 
-    // MARK: 高度（容量计算见 边界与兜底规范 §4.1）
+    // MARK: 高度
 
+    /// 贴合内容，不设最小高度。
+    ///
+    /// 原来用 `max(total, 320)`，收敛后内容只有 5 行，面板底部会空出一大块——
+    /// 空白不是"留白"，是看起来像还没加载完。
     private var panelHeight: CGFloat {
-        let headerH = Tokens.Size.headerHeight
-        let footerH = Tokens.Size.footerHeight
-        guard !state.visibleMetricIDs.isEmpty else {
-            return Tokens.Size.panelMinHeight
-        }
-        var contentH: CGFloat = 0
-        let groups = state.groups
-        for (index, entry) in groups.enumerated() {
-            let rows = CGFloat(entry.1.count)
-            contentH += Tokens.Size.cardPaddingV * 2
-            contentH += Tokens.Size.groupHeaderHeight
-            contentH += rows * Tokens.Size.rowHeight
-            if entry.0 == .energy {
-                contentH += Tokens.Size.bannerHeight + 6
-            }
-            if index < groups.count - 1 {
-                contentH += Tokens.Size.groupGap
-            }
-        }
-        contentH += 8 // 底部留白
-        return min(headerH + contentH + footerH, Tokens.Size.panelMaxHeight)
-    }
-
-    private func groupMeta(_ group: MetricGroup) -> String {
-        switch group {
-        case .energy:
-            let f = DateFormatter()
-            f.dateFormat = "MM-dd"
-            let d = Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now
-            return "\(f.string(from: d)) 24:00 起执行"
-        case .metal:
-            return "盘中实时"
-        case .finance:
-            return "即期 / 每月 20 日"
-        }
+        let rowsH = CGFloat(MetricID.grades.count) * Tokens.Size.rowHeight
+        let cardH = rowsH + 13 + 46 + Tokens.Size.cardPaddingV * 2
+        let nationH: CGFloat = state.nationRank == nil
+            ? 0
+            : (76 + Tokens.Size.groupGap)
+        let total = Tokens.Size.headerHeight + cardH + 10 + nationH
+            + Tokens.Size.footerHeight + 8
+        return min(total, Tokens.Size.panelMaxHeight)
     }
 }

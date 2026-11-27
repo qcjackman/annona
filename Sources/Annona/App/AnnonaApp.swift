@@ -42,8 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(0.8))
                 PanelRenderer.render()
                 PanelRenderer.renderDetail(.fuel92, to: "/tmp/annona-detail-fuel.png")
-                PanelRenderer.renderDetail(.london, to: "/tmp/annona-detail-gold.png")
-                PanelRenderer.renderDetail(.usdCny, to: "/tmp/annona-detail-fx.png")
+                PanelRenderer.renderDetail(.fuelEvent, to: "/tmp/annona-detail-event.png")
                 exit(0)
             }
             return
@@ -126,6 +125,28 @@ struct SettingsView: View {
                 Task { await state.refresh(force: true) }
             }
 
+            Section("我的车") {
+                HStack {
+                    Text("油箱容量")
+                    Spacer()
+                    TextField("50", value: $state.tankCapacity, format: .number)
+                        .frame(width: 60)
+                        .multilineTextAlignment(.trailing)
+                    Text("升").foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("百公里油耗")
+                    Spacer()
+                    TextField("7.5", value: $state.fuelConsumption, format: .number)
+                        .frame(width: 60)
+                        .multilineTextAlignment(.trailing)
+                    Text("升 / 100km").foregroundStyle(.secondary)
+                }
+                Text("用于详情页的「加满一箱」「每公里油费」测算，不联网、不上传。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("刷新") {
                 Text("面板每次打开都会强制刷新一次，不受缓存有效期限制。")
                     .font(.caption)
@@ -142,14 +163,9 @@ struct SettingsView: View {
             }
 
             Section("数据源") {
-                Text("默认只使用公开授权、无需密钥的数据源（搜油价、欧洲央行汇率、Gold API 金价）。")
+                Text("油价来自「搜油价」（robots 允许抓取），价格与各省发改委公告逐项核对一致；调价日历同源。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                Toggle("启用交易所官方牌价（上金所 Au99.99 / Au(T+D)）",
-                       isOn: $state.useExchangeGold)
-                Text("上金所行情属交易所授权商品，本项目的接入方式没有明确授权声明。开启后仅建议个人自用，请自行评估风险。")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
             }
         }
         .formStyle(.grouped)
