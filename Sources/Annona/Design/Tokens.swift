@@ -55,7 +55,7 @@ enum Tokens {
         static let detailWidth: CGFloat = 420
         /// 详情页曲线高度。原来 180，压缩到 128 后整页才能一屏放下；
         /// 128 对 7 个点的折线仍然足够看清起伏。
-        static let chartHeight: CGFloat = 128
+        static let chartHeight: CGFloat = 104
     }
 
     // MARK: 字体（数字一律等宽，见 UI 设计规范 §3）

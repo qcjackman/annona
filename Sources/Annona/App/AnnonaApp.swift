@@ -8,26 +8,23 @@ struct AnnonaApp: App {
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    @StateObject private var state = AppState.shared
-
     var body: some Scene {
-        MenuBarExtra {
-            PanelRoot()
-                .environmentObject(state)
-        } label: {
-            Text(state.labelText)
-                .monospacedDigit()
-        }
-        .menuBarExtraStyle(.window)
-
+        // 菜单栏图标与弹出面板由 StatusBarController 用 NSStatusItem + NSPopover 实现。
+        //
+        // 不用 `MenuBarExtra`：它的窗口高度在首次显示后就定死，
+        // 面板内容变化（展开省份浮层、进入详情页）时窗口不会跟着变，
+        // 结果是底部空白或被迫滚动。
         Settings {
             SettingsView()
-                .environmentObject(state)
+                .environmentObject(AppState.shared)
         }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+
+    private var statusBar: StatusBarController?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // CLI 探针：Annona --probe，跑完即退出
         if CommandLine.arguments.contains("--probe") {
@@ -48,6 +45,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // 自检：程序化打开弹层并打印真实窗口尺寸，验证高度是否随内容自适应
+        if CommandLine.arguments.contains("--show-panel") {
+            NSApp.setActivationPolicy(.accessory)
+            statusBar = StatusBarController(state: AppState.shared)
+            Task { @MainActor in
+                AppState.shared.startRotation()
+                await AppState.shared.refresh()
+                try? await Task.sleep(for: .seconds(0.6))
+                statusBar?.debugShow()
+                try? await Task.sleep(for: .seconds(1.2))
+                if let size = statusBar?.debugWindowSize {
+                    print("面板窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
+                } else {
+                    print("面板窗口未创建")
+                }
+
+                // 进入详情页，看窗口是否跟着变高
+                AppState.shared.selectedMetric = .fuel92
+                try? await Task.sleep(for: .seconds(1.2))
+                if let size = statusBar?.debugWindowSize {
+                    print("详情页窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
+                }
+
+                // 展开省份浮层，高度应保持不变
+                AppState.shared.selectedMetric = nil
+                try? await Task.sleep(for: .seconds(0.6))
+                if let size = statusBar?.debugWindowSize {
+                    print("回到面板窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
+                }
+                if !CommandLine.arguments.contains("--hold") { exit(0) }
+            }
+            return
+        }
         // 自检：验证「启动即拉数据」是否生效，打印菜单栏最终文案
         if CommandLine.arguments.contains("--dump-label") {
             Task { @MainActor in
@@ -60,6 +90,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.nextPinned()
                 print("LABEL[2] = \(AppState.shared.labelText)")
                 print("hasMockData = \(AppState.shared.hasMockData)  (true 才会显示「含演示数据」)")
+                if let scr = NSScreen.main {
+                    print("屏幕 visibleFrame = \(scr.visibleFrame)")
+                    print("屏幕 frame        = \(scr.frame)")
+                } else {
+                    print("NSScreen.main = nil")
+                }
+                print("detailHeight 计算值 = \(min(Tokens.Size.detailMaxHeight, (NSScreen.main?.visibleFrame.height ?? 800) - 120))")
+                print("panelMaxHeight = \(Tokens.Size.panelMaxHeight), detailMaxHeight = \(Tokens.Size.detailMaxHeight)")
                 print("--- 全部可见指标 ---")
                 for id in AppState.shared.visibleMetricIDs {
                     let q = AppState.shared.quote(id)
@@ -83,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // 菜单栏常驻：不占 Dock。Info.plist 里 LSUIElement 已设，这里兜底。
         NSApp.setActivationPolicy(.accessory)
+
+        // 自建状态栏项（替代 MenuBarExtra，见 StatusBarController 里的说明）
+        statusBar = StatusBarController(state: AppState.shared)
 
         // 关键：启动就拉一次数据并开始轮播。
         // 否则菜单栏要等用户第一次点开面板才有内容（会先显示一个空占位）。

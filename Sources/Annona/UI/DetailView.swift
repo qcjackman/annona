@@ -30,26 +30,31 @@ struct DetailView: View {
     private var quote: Quote { state.quote(metricID) }
 
     var body: some View {
+        // 结构说明：不用 ScrollView。
+        //
+        // 详情页"一屏看完"是硬需求，而 ScrollView 只要容器矮一点就会滚——
+        // 具体矮多少取决于 MenuBarExtra 窗口的实测高度，不可控。
+        // 改成固定高度 + 弹性图表：窗口高则图表舒展，窗口矮则图表自己缩，
+        // **永远不会产生滚动**。
         VStack(alignment: .leading, spacing: 0) {
             navBar
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 0) {
-                    valueBlock
-                    if metricID == .fuelEvent {
-                        fuelHistoryBlock
-                    } else {
-                        chartBlock
-                        costBlock
-                        eventBlock
-                    }
-                    sourceBlock
+            VStack(alignment: .leading, spacing: 0) {
+                valueBlock
+                if metricID == .fuelEvent {
+                    fuelHistoryBlock
+                    Spacer(minLength: 0)
+                } else {
+                    chartBlock
+                    costBlock
+                    eventBlock
                 }
-                .padding(.horizontal, Tokens.Size.panelPadding)
-                .padding(.bottom, 16)
+                sourceBlock
             }
+            .padding(.horizontal, Tokens.Size.panelPadding)
+            .padding(.bottom, 12)
         }
         .frame(width: Tokens.Size.panelWidth)
-                .frame(maxHeight: detailHeight, alignment: .top)
+        .frame(maxHeight: detailHeight, alignment: .top)
         .background(Tokens.window)
     }
 
@@ -123,9 +128,9 @@ struct DetailView: View {
                         .foregroundStyle(Tokens.textTertiary)
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, 3)
         }
-        .padding(.top, 4)
+        .padding(.top, 2)
     }
 
     private var deltaColor: Color {
@@ -163,7 +168,10 @@ struct DetailView: View {
                 .chartYScale(domain: chartDomain)
                 .chartXAxis(.hidden)
                 .chartYAxis(.hidden)
-                .frame(height: Tokens.Size.chartHeight)
+                // 弹性高度：吃掉 VStack 的剩余空间。
+                // minHeight 保证窗口极矮时曲线仍可辨认，maxHeight 防止它无限膨胀。
+                .frame(minHeight: 72, maxHeight: .infinity)
+                .layoutPriority(-1)
                 .clipped()
 
                 HStack(spacing: 6) {
@@ -231,7 +239,7 @@ struct DetailView: View {
         let items = Array(state.fuelHistory.prefix(10))
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Divider().overlay(Tokens.hairline).padding(.vertical, 12)
+                Divider().overlay(Tokens.hairline).padding(.vertical, 10)
 
                 HStack {
                     Text("历次调价")
@@ -282,7 +290,7 @@ struct DetailView: View {
             let consumption = state.fuelConsumption
 
             VStack(alignment: .leading, spacing: 0) {
-                Divider().overlay(Tokens.hairline).padding(.vertical, 12)
+                Divider().overlay(Tokens.hairline).padding(.vertical, 10)
 
                 Text("按当前价格测算")
                     .font(Tokens.Font.micro)
@@ -317,7 +325,7 @@ struct DetailView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }
-        .padding(.top, 9)
+        .padding(.top, 7)
     }
 
     private func money(_ v: Double) -> String {
@@ -332,7 +340,7 @@ struct DetailView: View {
     private var eventBlock: some View {
         let eventQuote = state.quote(.fuelEvent)
         return VStack(alignment: .leading, spacing: 0) {
-            Divider().overlay(Tokens.hairline).padding(.vertical, 12)
+            Divider().overlay(Tokens.hairline).padding(.vertical, 10)
             Text("下一次调价窗口")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
@@ -388,6 +396,6 @@ struct DetailView: View {
         .buttonStyle(.plain)
         .disabled(spec.sourceURL == nil)
         .help(spec.sourceURL == nil ? "该指标无公开来源页" : "在浏览器中打开数据来源")
-        .padding(.top, 14)
+        .padding(.top, 10)
     }
 }

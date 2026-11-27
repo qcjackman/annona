@@ -271,30 +271,21 @@ struct OverviewPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if showProvincePicker {
-                ProvincePicker(current: state.province) { picked in
-                    withAnimation(.easeOut(duration: 0.16)) { showProvincePicker = false }
-                    guard picked != state.province else { return }
-                    state.province = picked
-                    Task { await state.refresh(force: true) }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Tokens.card)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .stroke(Tokens.strongBorder, lineWidth: 0.5)
-                )
-                .padding(.horizontal, Tokens.Size.panelPadding)
-                .padding(.bottom, 8)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
             content
             footer
         }
+        .overlay(alignment: .topLeading) {
+            if showProvincePicker {
+                provincePicker
+            }
+        }
         .frame(width: Tokens.Size.panelWidth)
-        .frame(height: panelHeight, alignment: .top)
+        // 不写死高度：收敛后内容只有 5 行，展开省份选择时又会长高，
+        // 固定值必然在某个状态下对不上。让内容自己决定，窗口跟着走。
+        .fixedSize(horizontal: false, vertical: true)
+        .measure("面板") { h in
+            LayoutLog.write("panel 内容高 \(Int(h))（省份浮层 \(showProvincePicker ? "展开" : "收起")）")
+        }
         .background(Tokens.window)
         .task {
             state.startRotation()
@@ -359,6 +350,41 @@ struct OverviewPanel: View {
     private var lastRefreshText: String {
         guard let last = state.lastRefresh else { return "—" }
         return QuoteFormatter.clock(last) + " 更新"
+    }
+
+    /// 省份浮层：**浮在内容之上，不占面板高度**。
+    ///
+    /// 遮罩从 header 下方开始，空出省份按钮本身——否则遮罩会盖住按钮，
+    /// 用户再点一次想收起时点不到。
+    private var provincePicker: some View {
+        ZStack(alignment: .topLeading) {
+            Color.black.opacity(0.32)
+                .padding(.top, Tokens.Size.headerHeight)
+                .contentShape(Rectangle())
+                .onTapGesture { closePicker() }
+
+            ProvincePicker(current: state.province) { picked in
+                closePicker()
+                guard picked != state.province else { return }
+                state.province = picked
+                Task { await state.refresh(force: true) }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Tokens.rowHover)
+                    .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Tokens.strongBorder, lineWidth: 0.5)
+            )
+            .padding(.horizontal, Tokens.Size.panelPadding)
+            .padding(.top, Tokens.Size.headerHeight - 6)
+        }
+    }
+
+    private func closePicker() {
+        withAnimation(.easeOut(duration: 0.14)) { showProvincePicker = false }
     }
 
     // MARK: 内容
@@ -428,19 +454,4 @@ struct OverviewPanel: View {
 
     // MARK: 高度
 
-    /// 贴合内容，不设最小高度。
-    ///
-    /// 原来用 `max(total, 320)`，收敛后内容只有 5 行，面板底部会空出一大块——
-    /// 空白不是"留白"，是看起来像还没加载完。
-    private var panelHeight: CGFloat {
-        let rowsH = CGFloat(MetricID.grades.count) * Tokens.Size.rowHeight
-        let cardH = rowsH + 13 + 46 + Tokens.Size.cardPaddingV * 2
-        let nationH: CGFloat = state.nationRank == nil
-            ? 0
-            : (76 + Tokens.Size.groupGap)
-        let pickerH: CGFloat = showProvincePicker ? (116 + 8) : 0
-        let total = Tokens.Size.headerHeight + pickerH + cardH + 10 + nationH
-            + Tokens.Size.footerHeight + 8
-        return min(total, Tokens.Size.panelMaxHeight)
-    }
 }

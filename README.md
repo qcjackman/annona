@@ -22,6 +22,8 @@
 ## 现在能跑什么
 
 - **菜单栏常驻**，标题显示 `92# ¥8.02`，数据在启动 1 秒内就位（本地缓存先渲染，再联网刷新）
+- 左键开面板、右键给刷新/设置/退出（无 Dock 图标时必须有地方能关掉它）
+- 面板高度随内容自适应（自建 `NSStatusItem + NSPopover`，不用 `MenuBarExtra`——它的窗口高度首次显示后就定死）
 - **31 个省级行政区**，按七大地理分区选择（不再只有北上广几个）
 - **四个标号**：92# / 95# / 98# / 0# 柴油，带涨跌
 - **调价窗口**：距下次调价还有几天、下次是哪天、上次调了多少
@@ -84,7 +86,8 @@ open build/Annona.app
 
 ```
 Sources/Annona/
-  App/AnnonaApp.swift          @main、MenuBarExtra、设置窗口
+  App/AnnonaApp.swift          @main、设置窗口
+  App/StatusBarController.swift NSStatusItem + NSPopover（菜单栏与弹出面板）
   Core/
     Model.swift                Quote / MetricSpec / 六态状态机 / 数字格式化
     MetricCatalog.swift        5 个指标的静态元数据
