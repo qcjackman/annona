@@ -53,8 +53,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.showingNationRank = false
                 await UpdateChecker.shared.check()
                 print("更新检查结果：\(UpdateChecker.shared.status.text)")
-                PanelRenderer.renderAboutSettings(to: "/tmp/annona-about.png")
+                AppState.shared.showingSettings = true
+                try? await Task.sleep(for: .seconds(0.3))
                 PanelRenderer.renderSettings(to: "/tmp/annona-settings.png")
+                AppState.shared.showingSettings = false
                 exit(0)
             }
             return
@@ -62,10 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 自检：程序化打开设置窗口，验证它真能出来
         if CommandLine.arguments.contains("--show-settings") {
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(0.4))
-                SettingsWindowController.shared.show()
-                try? await Task.sleep(for: .seconds(0.8))
-                print("设置窗口：\(SettingsWindowController.shared.debugState)")
+                AppState.shared.showingSettings = true
+                try? await Task.sleep(for: .seconds(0.6))
+                print("设置页已打开（面板内）：showingSettings=\(AppState.shared.showingSettings)")
                 if !CommandLine.arguments.contains("--hold") { exit(0) }
             }
             return
@@ -94,8 +95,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     print("详情页窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
                 }
 
-                // 展开省份浮层，高度应保持不变
+                // 设置页（面板内），高度应随内容变化
                 AppState.shared.selectedMetric = nil
+                try? await Task.sleep(for: .seconds(0.5))
+                AppState.shared.showingSettings = true
+                try? await Task.sleep(for: .seconds(1.0))
+                if let size = statusBar?.debugWindowSize {
+                    print("设置页窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
+                }
+                AppState.shared.showingSettings = false
+                try? await Task.sleep(for: .seconds(0.5))
+
+                // 展开省份浮层，高度应保持不变
                 try? await Task.sleep(for: .seconds(0.6))
                 if let size = statusBar?.debugWindowSize {
                     print("回到面板窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
@@ -164,223 +175,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
-    }
-}
-
-// MARK: - 设置
-
-struct SettingsView: View {
-    @EnvironmentObject private var state: AppState
-    @ObservedObject private var updater = UpdateChecker.shared
-
-    var body: some View {
-        TabView {
-            general.tabItem { Text("通用") }
-            pinned.tabItem { Text("菜单栏") }
-            AboutSettings().tabItem { Text("关于") }
-        }
-        .frame(width: 480, height: 520)
-    }
-
-    private var general: some View {
-        Form {
-            Picker("省份", selection: $state.province) {
-                ForEach(Province.regions) { region in
-                    Section(region.name) {
-                        ForEach(region.provinces, id: \.self) { p in
-                            Text(p).tag(p)
-                        }
-                    }
-                }
-            }
-            .onChange(of: state.province) { _, _ in
-                Task { await state.refresh(force: true) }
-            }
-
-            Section("我的车") {
-                // Form 会给 TextField 自带一个 label 位；HStack 里再写 label 就会重复，
-                // 表现为「50  50 升」。所以 placeholder 留空 + labelsHidden。
-                HStack {
-                    Text("油箱容量")
-                    Spacer()
-                    TextField("", value: $state.tankCapacity, format: .number)
-                        .labelsHidden()
-                        .frame(width: 60)
-                        .multilineTextAlignment(.trailing)
-                    Text("升").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Text("百公里油耗")
-                    Spacer()
-                    TextField("", value: $state.fuelConsumption, format: .number)
-                        .labelsHidden()
-                        .frame(width: 60)
-                        .multilineTextAlignment(.trailing)
-                    Text("升 / 100km").foregroundStyle(.secondary)
-                }
-                Text("用于详情页的「加满一箱」「每公里油费」测算，不联网、不上传。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("刷新") {
-                Text("面板每次打开都会强制刷新一次，不受缓存有效期限制。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Button("立即刷新") {
-                    Task { await state.refresh(force: true) }
-                }
-            }
-
-            Section("数据源") {
-                Text("油价与调价日历均来自「搜油价」，价格已与各省发改委公告逐项核对。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .padding()
-    }
-
-    private var pinned: some View {
-        Form {
-            Section("轮播") {
-                Picker("切换间隔", selection: $state.rotationInterval) {
-                    Text("2 秒").tag(TimeInterval(2))
-                    Text("4 秒").tag(TimeInterval(4))
-                    Text("8 秒").tag(TimeInterval(8))
-                }
-                Text("菜单栏最多固定 3 个指标。只有 1 个时不会轮播。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("已固定") {
-                ForEach(state.pinnedIDs) { id in
-                    Text(MetricCatalog.spec(id).displayName)
-                }
-                Text("目前固定为 92#。多标号轮播在后续版本提供。")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .padding()
-    }
-
-}
-
-struct AboutSettings: View {
-    @ObservedObject private var updater = UpdateChecker.shared
-
-    var body: some View {
-        Form {
-            Section {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "fuelpump.fill")
-                        .font(.system(size: 28, weight: .regular))
-                        .foregroundStyle(Tokens.bannerText)
-                        .frame(width: 34)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(AppInfo.displayName)
-                            .font(.system(size: 15, weight: .semibold))
-                        Text(AppInfo.versionWithBuild)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                        Text(AppInfo.tagline)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-
-            Section("软件更新") {
-                Toggle("自动检查更新（每天一次）", isOn: $updater.autoCheck)
-
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(updater.status.text)
-                            .font(.callout)
-                            .foregroundStyle(statusColor)
-                        if let last = updater.lastCheckedAt {
-                            Text("上次检查 " + Self.stamp(last))
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    Spacer(minLength: 8)
-                    Button(updater.status == .checking ? "检查中…" : "检查更新") {
-                        Task { await updater.check() }
-                    }
-                    .disabled(updater.status == .checking)
-                }
-
-                if case .available(let version, let url) = updater.status {
-                    Button {
-                        NSWorkspace.shared.open(url)
-                    } label: {
-                        Label("下载 \(version)", systemImage: "arrow.down.circle")
-                    }
-                }
-            }
-
-            Section("链接") {
-                linkRow("GitHub 仓库", AppInfo.repoURL)
-                linkRow("问题反馈", AppInfo.issuesURL)
-                linkRow("数据来源 · \(AppInfo.dataSourceName)", AppInfo.dataSourceURL)
-            }
-
-            Section {
-                HStack {
-                    Text("许可证")
-                    Spacer()
-                    Text(AppInfo.license)
-                        .foregroundStyle(.secondary)
-                }
-                HStack {
-                    Spacer()
-                    Button("退出 \(AppInfo.displayName)") {
-                        NSApp.terminate(nil)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-        .padding()
-    }
-
-    private var statusColor: Color {
-        switch updater.status {
-        case .available:            return .orange
-        case .failed, .notPublished: return .secondary
-        case .upToDate:             return .green
-        default:                    return .primary
-        }
-    }
-
-    private func linkRow(_ title: String, _ url: URL?) -> some View {
-        Button {
-            if let url { NSWorkspace.shared.open(url) }
-        } label: {
-            HStack {
-                Text(title)
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(url == nil)
-    }
-
-    private static func stamp(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.dateFormat = "MM-dd HH:mm"
-        return f.string(from: date)
     }
 }

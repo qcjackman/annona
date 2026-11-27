@@ -9,7 +9,9 @@ struct PanelRoot: View {
 
     var body: some View {
         Group {
-            if state.showingNationRank {
+            if state.showingSettings {
+                SettingsView()
+            } else if state.showingNationRank {
                 NationRankView()
             } else if let id = state.selectedMetric {
                 DetailView(metricID: id) { state.selectedMetric = nil }

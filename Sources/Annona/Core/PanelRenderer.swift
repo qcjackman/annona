@@ -63,19 +63,10 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
-    /// 整个设置窗口（显示第一个 tab「通用」）
     static func renderSettings(to path: String) {
         let view = SettingsView()
             .environmentObject(AppState.shared)
-            .frame(width: 480, height: 520)
-            .background(Color(nsColor: .windowBackgroundColor))
-        capture(view, to: path)
-    }
-
-    static func renderAboutSettings(to path: String) {
-        let view = AboutSettings()
-            .frame(width: 480, height: 520)
-            .background(Color(nsColor: .windowBackgroundColor))
+            .background(Tokens.window)
         capture(view, to: path)
     }
 

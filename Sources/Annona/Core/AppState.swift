@@ -34,6 +34,9 @@ final class AppState: ObservableObject {
 
     /// 是否正在看全国排行榜
     @Published var showingNationRank = false
+
+    /// 是否正在看设置页（和详情页一样，在面板内切换，不另开窗口）
+    @Published var showingSettings = false
     private let nationTTL: TimeInterval = 3 * 3600
 
     // MARK: 配置（W1 直接落在 UserDefaults，W2 迁到配置文件）
@@ -87,6 +90,10 @@ final class AppState: ObservableObject {
         // 直接拿去做 slug 会拼出一个 404 的 URL，表现为油价永远加载失败
         if let saved = defaults.string(forKey: "province"), Province.isValid(saved) {
             province = saved
+        } else {
+            // 默认值也要落盘：否则磁盘上根本没有 province 键，
+            // 内存是「上海」、缓存却是别的省的价格，两者对不上。
+            defaults.set(province, forKey: "province")
         }
         loadCache()
     }
@@ -98,8 +105,12 @@ final class AppState: ObservableObject {
     /// 没有它的话，冷启动到首个真实数据到位之间有 4–6 秒空窗（油价页有 565 KB），
     /// 菜单栏会先显示 `92# —`，看起来像坏了。用户已经为此提过一次。
     private let cacheKey = "quoteCache"
+    private let cacheProvinceKey = "quoteCacheProvince"
 
     private func loadCache() {
+        // 缓存必须与当前省份匹配。
+        // 否则会出现「省份显示上海、价格是北京」——省份被重置或首次运行时尤其容易踩到。
+        guard defaults.string(forKey: cacheProvinceKey) == province else { return }
         guard let data = defaults.data(forKey: cacheKey),
               let list = try? JSONDecoder().decode([Quote].self, from: data),
               !list.isEmpty else { return }
@@ -116,6 +127,7 @@ final class AppState: ObservableObject {
         let list = quotes.values.filter { $0.state != .unavailable }
         guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         defaults.set(data, forKey: cacheKey)
+        defaults.set(province, forKey: cacheProvinceKey)
     }
 
     // MARK: - Provider 装配

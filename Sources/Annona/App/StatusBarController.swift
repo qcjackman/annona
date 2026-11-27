@@ -33,19 +33,6 @@ final class StatusBarController: NSObject {
         configureButton()
         configurePopover()
         observeLabel()
-        observeCloseRequest()
-    }
-
-    private func observeCloseRequest() {
-        NotificationCenter.default.addObserver(
-            forName: .closePanelPopover,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.popover.performClose(nil)
-            }
-        }
     }
 
     // MARK: 菜单栏按钮
@@ -142,8 +129,8 @@ final class StatusBarController: NSObject {
     }
 
     @objc private func openSettings() {
-        popover.performClose(nil)
-        SettingsWindowController.shared.show()
+        state.showingSettings = true
+        showPopover()
     }
 
     @objc private func quit() {
