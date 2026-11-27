@@ -49,6 +49,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.nationMetric = .fuel95
                 try? await Task.sleep(for: .seconds(0.3))
                 PanelRenderer.renderNationRank(to: "/tmp/annona-rank95.png")
+                AppState.shared.showingNationRank = false
+                await UpdateChecker.shared.check()
+                print("更新检查结果：\(UpdateChecker.shared.status.text)")
+                PanelRenderer.renderAboutSettings(to: "/tmp/annona-about.png")
                 exit(0)
             }
             return
@@ -133,6 +137,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 自建状态栏项（替代 MenuBarExtra，见 StatusBarController 里的说明）
         statusBar = StatusBarController(state: AppState.shared)
 
+        // 每天最多一次的更新检查（开关在「关于」里）
+        Task { await UpdateChecker.shared.autoCheckIfNeeded() }
+
         // 关键：启动就拉一次数据并开始轮播。
         // 否则菜单栏要等用户第一次点开面板才有内容（会先显示一个空占位）。
         Task { @MainActor in
@@ -150,14 +157,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 struct SettingsView: View {
     @EnvironmentObject private var state: AppState
+    @ObservedObject private var updater = UpdateChecker.shared
 
     var body: some View {
         TabView {
             general.tabItem { Text("通用") }
             pinned.tabItem { Text("菜单栏") }
-            about.tabItem { Text("关于") }
+            AboutSettings().tabItem { Text("关于") }
         }
-        .frame(width: 460, height: 320)
+        .frame(width: 480, height: 520)
     }
 
     private var general: some View {
@@ -239,7 +247,7 @@ struct SettingsView: View {
                 ForEach(state.pinnedIDs) { id in
                     Text(MetricCatalog.spec(id).displayName)
                 }
-                Text("W2 会支持拖拽调整顺序与增删。")
+                Text("目前固定为 92#。多标号轮播在后续版本提供。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -248,28 +256,119 @@ struct SettingsView: View {
         .padding()
     }
 
-    private var about: some View {
-        VStack(spacing: 10) {
-            Text("Annona")
-                .font(.system(size: 22, weight: .medium))
-            Text("每天扫一眼生活行情")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Text("拉丁语 *annona*：古罗马的粮价管理体系。\n专设 praefectus annonae 掌管罗马城的粮食供应与价格稳定。")
-                .font(.caption)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .padding(.top, 4)
-            Divider().padding(.vertical, 6)
-            Text("开源 · Apache-2.0 · 数据仅供参考，不构成投资建议")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-            Button("退出 Annona") {
-                NSApp.terminate(nil)
+}
+
+struct AboutSettings: View {
+    @ObservedObject private var updater = UpdateChecker.shared
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "fuelpump.fill")
+                        .font(.system(size: 28, weight: .regular))
+                        .foregroundStyle(Tokens.bannerText)
+                        .frame(width: 34)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(AppInfo.displayName)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(AppInfo.versionWithBuild)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                        Text(AppInfo.tagline)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.vertical, 2)
             }
-            .padding(.top, 10)
+
+            Section("软件更新") {
+                Toggle("自动检查更新（每天一次）", isOn: $updater.autoCheck)
+
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(updater.status.text)
+                            .font(.callout)
+                            .foregroundStyle(statusColor)
+                        if let last = updater.lastCheckedAt {
+                            Text("上次检查 " + Self.stamp(last))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Button(updater.status == .checking ? "检查中…" : "检查更新") {
+                        Task { await updater.check() }
+                    }
+                    .disabled(updater.status == .checking)
+                }
+
+                if case .available(let version, let url) = updater.status {
+                    Button {
+                        NSWorkspace.shared.open(url)
+                    } label: {
+                        Label("下载 \(version)", systemImage: "arrow.down.circle")
+                    }
+                }
+            }
+
+            Section("链接") {
+                linkRow("GitHub 仓库", AppInfo.repoURL)
+                linkRow("问题反馈", AppInfo.issuesURL)
+                linkRow("数据来源 · \(AppInfo.dataSourceName)", AppInfo.dataSourceURL)
+            }
+
+            Section {
+                HStack {
+                    Text("许可证")
+                    Spacer()
+                    Text(AppInfo.license)
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button("退出 \(AppInfo.displayName)") {
+                        NSApp.terminate(nil)
+                    }
+                }
+            }
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .formStyle(.grouped)
+        .padding()
+    }
+
+    private var statusColor: Color {
+        switch updater.status {
+        case .available:            return .orange
+        case .failed, .notPublished: return .secondary
+        case .upToDate:             return .green
+        default:                    return .primary
+        }
+    }
+
+    private func linkRow(_ title: String, _ url: URL?) -> some View {
+        Button {
+            if let url { NSWorkspace.shared.open(url) }
+        } label: {
+            HStack {
+                Text(title)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(url == nil)
+    }
+
+    private static func stamp(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd HH:mm"
+        return f.string(from: date)
     }
 }

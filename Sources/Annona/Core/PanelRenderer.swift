@@ -63,6 +63,13 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
+    static func renderAboutSettings(to path: String) {
+        let view = AboutSettings()
+            .frame(width: 480, height: 520)
+            .background(Color(nsColor: .windowBackgroundColor))
+        capture(view, to: path)
+    }
+
     static func renderDetail(_ id: MetricID, to path: String) {
         let view = DetailView(metricID: id, onBack: {})
             .environmentObject(AppState.shared)
