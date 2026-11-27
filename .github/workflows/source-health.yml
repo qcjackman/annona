@@ -1,0 +1,28 @@
+name: 数据源健康检查
+
+on:
+  schedule:
+    - cron: "0 1 * * 1"      # 每周一 09:00 (UTC+8)
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: 编译
+        run: swift build -c release --disable-sandbox
+      - name: 跑探针
+        id: probe
+        run: |
+          set +e
+          BIN="$(swift build -c release --disable-sandbox --show-bin-path)/Annona"
+          "$BIN" --probe | tee probe.log
+          echo "code=$?" >> $GITHUB_OUTPUT
+      - name: 失败则开 issue
+        if: steps.probe.outputs.code != '0'
+        uses: peter-evans/create-issue-from-file@v5
+        with:
+          title: "数据源失效：探针返回非 0"
+          content-filepath: probe.log
+          labels: data-source

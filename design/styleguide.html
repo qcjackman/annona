@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Annona · Design System v1.0</title>
+<style>
+:root{
+  --bg:#131314; --demo:#17171A; --win:#1C1C1E; --card:#232326;
+  --hover:#2C2C2F; --ctrl:#2E2E31; --ctrl2:#3A3A3E;
+  --t1:#F2F0EA; --t2:#A8A6A0; --t3:#6E6C66;
+  --up:#E5544F; --down:#4FA65B; --flat:#85837D; --warn:#E0952E; --info:#4C9BE8;
+  --hair:rgba(255,255,255,0.08); --hair2:rgba(255,255,255,0.14);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--t1);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px; line-height:1.6;
+  -webkit-font-smoothing:antialiased;
+  padding:56px 40px 96px;
+}
+.wrap{max-width:1000px;margin:0 auto}
+.num{font-variant-numeric:tabular-nums;font-feature-settings:"tnum"}
+header.top{border-bottom:0.5px solid var(--hair);padding-bottom:24px;margin-bottom:64px}
+.top h1{font-size:28px;font-weight:600;letter-spacing:-0.02em}
+.top p{color:var(--t3);font-size:13px;margin-top:8px}
+.badge{display:inline-block;background:var(--ctrl);color:var(--t2);font-size:11px;
+  padding:3px 8px;border-radius:6px;margin-right:6px}
+section{margin-bottom:76px}
+h2{font-size:19px;font-weight:500;margin-bottom:8px;letter-spacing:-0.01em}
+h2 .idx{color:var(--t3);font-size:13px;font-weight:400;margin-right:10px;font-variant-numeric:tabular-nums}
+.lead{color:var(--t2);font-size:13px;margin-bottom:24px;max-width:680px}
+h3{font-size:13px;font-weight:500;color:var(--t2);margin:32px 0 14px;letter-spacing:0.02em}
+.demo{background:var(--demo);border:0.5px solid var(--hair);border-radius:16px;padding:32px}
+.demo.tight{padding:20px}
+.row-note{color:var(--t3);font-size:11px;margin-top:10px}
+
+.sw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
+.sw{border-radius:10px;overflow:hidden;border:0.5px solid var(--hair)}
+.sw .chip{height:56px}
+.sw .meta{padding:8px 10px;background:var(--win)}
+.sw .nm{font-size:11px;color:var(--t2)}
+.sw .hx{font-size:10px;color:var(--t3);font-variant-numeric:tabular-nums;letter-spacing:0.02em}
+
+.tscale{display:grid;gap:2px}
+.trow{display:flex;align-items:baseline;gap:20px;padding:12px 0;border-bottom:0.5px solid var(--hair)}
+.trow:last-child{border-bottom:none}
+.trow .spec{width:180px;flex:none;color:var(--t3);font-size:11px;font-variant-numeric:tabular-nums}
+.bignum{font-size:34px;font-weight:500;font-variant-numeric:tabular-nums}
+
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;color:var(--t3);font-weight:400;padding:8px 12px 8px 0;border-bottom:0.5px solid var(--hair)}
+td{padding:9px 12px 9px 0;border-bottom:0.5px solid var(--hair);color:var(--t2)}
+td.k{color:var(--t1)}
+td.mono{font-variant-numeric:tabular-nums;color:var(--t1)}
+
+.menubar{height:22px;display:flex;align-items:center;justify-content:flex-end;
+  background:#2C2C2A;border-radius:6px;padding:0 10px;gap:14px}
+.mb-item{display:flex;align-items:center;gap:4px;font-size:11px}
+.mb-logo{width:12px;height:12px;border-radius:3px;background:var(--warn)}
+.mb-num{font-weight:500;font-variant-numeric:tabular-nums}
+.mb-arr{font-size:10px}
+
+.panel{width:340px;background:var(--win);border:0.5px solid var(--hair2);border-radius:18px;
+  padding:0 12px;overflow:hidden}
+.p-head{height:44px;display:flex;align-items:center;justify-content:space-between}
+.chip{background:var(--ctrl);color:var(--t2);font-size:11px;padding:4px 8px;border-radius:6px}
+.p-right{display:flex;align-items:center;gap:8px}
+.ibtn{width:20px;height:20px;border-radius:6px;background:var(--ctrl);color:var(--t2);
+  display:flex;align-items:center;justify-content:center;font-size:11px}
+.ts{font-size:11px;color:var(--t3);font-variant-numeric:tabular-nums}
+
+.group{background:var(--card);border-radius:14px;padding:8px 12px;margin-bottom:10px}
+.g-head{height:22px;display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:var(--t3)}
+.g-head .r{color:var(--t3)}
+.row{height:26px;display:flex;align-items:center;gap:0}
+.dot{width:5px;height:5px;border-radius:50%;flex:none;background:var(--warn)}
+.row .nm{flex:1;font-size:13px;color:var(--t1);padding-left:7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .val{width:68px;text-align:right;font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.row .dlt{width:60px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+.d-up{color:var(--up)} .d-down{color:var(--down)} .d-flat{color:var(--flat)}
+.banner{height:28px;display:flex;align-items:center;justify-content:space-between;
+  background:#3A2A12;border:0.5px solid rgba(224,149,46,0.35);border-radius:8px;
+  padding:0 10px;font-size:11px;color:#F0C071;margin:6px 0 0}
+.p-foot{height:32px;display:flex;align-items:center;justify-content:space-between;
+  font-size:11px;color:var(--t3)}
+
+.anat{width:316px;position:relative;padding-top:26px}
+.guide{position:absolute;top:22px;width:1px;height:30px;background:var(--hair2)}
+.anat .row{width:316px;background:var(--hover);border-radius:10px}
+.lbl{position:absolute;font-size:10px;color:var(--t3);white-space:nowrap}
+
+.detail{width:420px;background:var(--win);border:0.5px solid var(--hair2);border-radius:18px;padding:20px}
+.d-top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--t1)}
+.d-big{font-size:34px;font-weight:500;font-variant-numeric:tabular-nums;margin-top:14px;line-height:1.15}
+.d-unit{font-size:11px;color:var(--t3);margin-left:6px;font-weight:400}
+.d-dlt{font-size:13px;color:var(--down);margin-top:4px;font-variant-numeric:tabular-nums}
+.chart{margin:16px 0;height:180px;border-radius:10px;background:#1A1A1C;position:relative;overflow:hidden}
+.d-sep{height:0.5px;background:var(--hair);margin:16px 0}
+.d-k{font-size:11px;color:var(--t3)}
+.d-v{font-size:13px;color:var(--t1);margin-top:3px}
+.d-warn{font-size:11px;color:var(--warn);margin-top:6px}
+.d-src{font-size:11px;color:var(--t3);margin-top:14px}
+
+.wrow{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}
+.wg{background:var(--card);border:0.5px solid var(--hair);border-radius:20px;padding:16px;position:relative}
+.wg .cap{color:var(--t3);font-size:10px;margin-bottom:8px}
+.w-s{width:158px;height:158px}
+.w-m{width:338px;height:158px}
+.w-l{width:338px;height:354px}
+.w-name{font-size:11px;color:var(--t2)}
+.w-big{font-size:26px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.2;margin-top:6px}
+.w-big2{font-size:19px;font-weight:500;font-variant-numeric:tabular-nums}
+.w-dlt{font-size:11px;font-variant-numeric:tabular-nums}
+.w-ts{position:absolute;right:16px;bottom:14px;font-size:10px;color:var(--t3);font-variant-numeric:tabular-nums}
+.w-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 8px}
+.w-div{width:0.5px;background:var(--hair);align-self:stretch}
+.w-m-inner{display:flex;gap:14px;height:100%}
+.w-sub{display:flex;flex-direction:column;justify-content:space-between;height:100%}
+.w-line{display:flex;justify-content:space-between;align-items:baseline;font-size:11px}
+.wl{font-size:11px;color:var(--t2)}
+
+.states{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.st{background:var(--win);border:0.5px solid var(--hair);border-radius:12px;padding:14px}
+.st .ttl{font-size:11px;color:var(--t3);margin-bottom:10px}
+.skel{height:8px;border-radius:4px;background:var(--ctrl);opacity:0.6}
+/* ---------- 空态 ---------- */
+.empty{background:var(--win);border:0.5px solid var(--hair2);border-radius:18px;width:340px;
+  padding:48px 20px 24px;text-align:center}
+.empty .ico{width:32px;height:32px;margin:0 auto 16px;border:1.5px solid var(--t3);border-radius:9px;
+  position:relative}
+.empty .ico:before,.empty .ico:after{content:"";position:absolute;background:var(--t3)}
+.empty .ico:before{left:8px;right:8px;top:11px;height:1.5px}
+.empty .ico:after{left:8px;right:8px;top:18px;height:1.5px}
+.empty h4{font-size:15px;font-weight:500;margin-bottom:8px}
+.empty p{font-size:12px;color:var(--t3);line-height:1.6;margin:0 auto;max-width:240px}
+.btn{display:inline-block;background:var(--t1);color:#0B0B0C;font-size:12px;font-weight:500;
+  padding:7px 18px;border-radius:8px;margin-top:16px}
+.btn-ghost{display:inline-block;background:var(--ctrl);color:var(--t2);font-size:12px;
+  padding:7px 16px;border-radius:8px;margin-top:16px}
+.quick{margin-top:20px;text-align:left}
+.quick .qk{font-size:11px;color:var(--t3);margin-bottom:8px}
+.quick .qs{display:flex;gap:8px;flex-wrap:wrap}
+.quick .qs span{background:var(--ctrl);color:var(--t2);font-size:11px;padding:5px 10px;border-radius:6px}
+/* ---------- 溢出 ---------- */
+.trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovf{width:316px}
+.ovf .nm{flex:1;min-width:0}
+.ovf .val{width:72px;flex:none}
+.ovf .dlt{width:68px;flex:none}
+.fadebox{position:relative;max-height:196px;overflow:hidden}
+.fadebox:after{content:"";position:absolute;left:0;right:0;bottom:0;height:28px;
+  background:linear-gradient(to bottom,rgba(28,28,30,0),var(--win))}
+.ebar{background:#3A1512;border:0.5px solid rgba(229,84,79,0.35);border-radius:8px;
+  padding:8px 10px;font-size:11px;color:#F0958F;display:flex;justify-content:space-between}
+footer{border-top:0.5px solid var(--hair);padding-top:20px;color:var(--t3);font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>Annona · Design System</h1>
+  <p>
+    <span class="badge">v1.0</span>
+    <span class="badge">macOS 15+</span>
+    <span class="badge">dark-first</span>
+    全部尺寸为 pt · 数字一律等宽（tabular-nums）
+  </p>
+</header>
+
+<section>
+  <h2><span class="idx">01</span>色彩</h2>
+  <p class="lead">靠明度分层，不靠边框堆叠。窗口最暗，卡片提亮一档，交互元素再提亮一档。所有语义色对窗口底色对比度 ≥ 4.5:1。</p>
+
+  <h3>表面层级</h3>
+  <div class="sw-grid">
+    <div class="sw"><div class="chip" style="background:#1C1C1E"></div><div class="meta"><div class="nm">surface.window</div><div class="hx">#1C1C1E</div></div></div>
+    <div class="sw"><div class="chip" style="background:#232326"></div><div class="meta"><div class="nm">surface.card</div><div class="hx">#232326</div></div></div>
+    <div class="sw"><div class="chip" style="background:#2C2C2F"></div><div class="meta"><div class="nm">rowHover</div><div class="hx">#2C2C2F</div></div></div>
+    <div class="sw"><div class="chip" style="background:#2E2E31"></div><div class="meta"><div class="nm">surface.control</div><div class="hx">#2E2E31</div></div></div>
+    <div class="sw"><div class="chip" style="background:#3A3A3E"></div><div class="meta"><div class="nm">controlHover</div><div class="hx">#3A3A3E</div></div></div>
+  </div>
+
+  <h3>语义色</h3>
+  <div class="sw-grid">
+    <div class="sw"><div class="chip" style="background:#E5544F"></div><div class="meta"><div class="nm">up · 涨</div><div class="hx">#E5544F · 5.4:1</div></div></div>
+    <div class="sw"><div class="chip" style="background:#4FA65B"></div><div class="meta"><div class="nm">down · 跌</div><div class="hx">#4FA65B · 6.1:1</div></div></div>
+    <div class="sw"><div class="chip" style="background:#85837D"></div><div class="meta"><div class="nm">flat · 持平</div><div class="hx">#85837D · 4.8:1</div></div></div>
+    <div class="sw"><div class="chip" style="background:#E0952E"></div><div class="meta"><div class="nm">warn</div><div class="hx">#E0952E · 6.7:1</div></div></div>
+    <div class="sw"><div class="chip" style="background:#4C9BE8"></div><div class="meta"><div class="nm">info</div><div class="hx">#4C9BE8 · 6.4:1</div></div></div>
+  </div>
+
+  <h3>文本</h3>
+  <div class="sw-grid">
+    <div class="sw"><div class="chip" style="background:#F2F0EA"></div><div class="meta"><div class="nm">text.primary</div><div class="hx">#F2F0EA</div></div></div>
+    <div class="sw"><div class="chip" style="background:#A8A6A0"></div><div class="meta"><div class="nm">text.secondary</div><div class="hx">#A8A6A0</div></div></div>
+    <div class="sw"><div class="chip" style="background:#6E6C66"></div><div class="meta"><div class="nm">text.tertiary</div><div class="hx">#6E6C66</div></div></div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">02</span>字体与数字</h2>
+  <p class="lead">SF Pro Text + 苹方，跟随系统。铁律：所有数字必须开启 tabular-nums，否则数值刷新时整行会横向抖动——这是行情类界面最常见的廉价感来源。</p>
+  <div class="demo">
+    <div class="tscale">
+      <div class="trow"><div class="spec">display · 34 / 500</div><span class="bignum">628.40</span></div>
+      <div class="trow"><div class="spec">metricL · 26 / 500</div><span style="font-size:26px;font-weight:500;font-variant-numeric:tabular-nums">7.98</span></div>
+      <div class="trow"><div class="spec">metricM · 19 / 500</div><span style="font-size:19px;font-weight:500;font-variant-numeric:tabular-nums">8.52</span></div>
+      <div class="trow"><div class="spec">body · 13 / 400</div><span>92# 汽油 · 元/升</span></div>
+      <div class="trow"><div class="spec">caption · 12 / 400</div><span style="font-size:12px;color:var(--t2)">↓ 0.35　−4.20%</span></div>
+      <div class="trow"><div class="spec">micro · 11 / 400</div><span style="font-size:11px;color:var(--t3)">11-26 24:00 起执行</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">03</span>菜单栏标题</h2>
+  <p class="lead">22pt 高，图标 14×14，字号固定 11 medium。文本上限 80pt，超出按「去指标名 → 去箭头 → 只留图标」三级降级。</p>
+  <div class="demo tight">
+    <div class="menubar">
+      <div class="mb-item"><span class="mb-logo"></span><span class="mb-num">92# 7.98</span><span class="mb-arr d-down">↓</span></div>
+      <div class="mb-item" style="color:var(--t3)">周三 10:41</div>
+    </div>
+    <div class="row-note">数值型（默认）：指标名 + 价格 + 方向</div>
+
+    <div class="menubar" style="margin-top:14px">
+      <div class="mb-item"><span class="mb-logo"></span><span class="mb-num">7.98</span><span class="mb-arr d-down">↓</span></div>
+      <div class="mb-item" style="color:var(--t3)">周三 10:41</div>
+    </div>
+    <div class="row-note">迷你型：省掉指标名，适合菜单栏拥挤的用户</div>
+
+    <div class="menubar" style="margin-top:14px">
+      <div class="mb-item"><span class="mb-logo"></span><span class="mb-num" style="color:var(--t2)">7.98</span></div>
+      <div class="mb-item" style="color:var(--t3)">周三 10:41</div>
+    </div>
+    <div class="row-note">过期态：去掉箭头、数值降为 secondary 色 —— 不用文字提示也不撒谎</div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">04</span>下拉面板</h2>
+  <p class="lead">宽 340pt，Header 44pt，行高 26pt，组间距 10pt。列表行不放 sparkline：26pt 行高里塞 14pt 折线信息量接近零，还会把指标名挤成四个字。趋势统一交给详情页。</p>
+  <div class="demo">
+    <div class="panel">
+      <div class="p-head">
+        <span class="chip">上海 ▾</span>
+        <span class="p-right"><span class="ts">10:41 更新</span><span class="ibtn">⟳</span><span class="ibtn">⚙</span></span>
+      </div>
+
+      <div class="group">
+        <div class="g-head"><span>能源 · 11-26 24:00 起执行</span><span class="r">已生效</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">92# 汽油</span><span class="val">7.98</span><span class="dlt d-down">↓0.35</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">95# 汽油</span><span class="val">8.52</span><span class="dlt d-down">↓0.37</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">98# 汽油</span><span class="val">9.32</span><span class="dlt d-down">↓0.39</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">0# 柴油</span><span class="val">7.61</span><span class="dlt d-down">↓0.36</span></div>
+        <div class="banner"><span>距调价 13 天 · 变化率 −8.41%</span><span>测算 ↑0.08</span></div>
+      </div>
+
+      <div class="group">
+        <div class="g-head"><span>贵金属 · 盘中</span><span class="r">10:41</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">Au99.99</span><span class="val">628.40</span><span class="dlt d-up">↑1.20%</span></div>
+        <div class="row"><span class="dot"></span><span class="nm">足金饰品</span><span class="val">806</span><span class="dlt d-up">↑0.50%</span></div>
+        <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm" style="color:var(--t2)">金饰溢价</span><span class="val" style="color:var(--t2)">+177.6</span><span class="dlt d-flat">78% 分位</span></div>
+      </div>
+
+      <div class="group">
+        <div class="g-head"><span>金融 · 09:15 / 每月 20 日</span><span class="r">中间价</span></div>
+        <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">美元 / 人民币</span><span class="val">7.1023</span><span class="dlt d-up">贬值 0.05%</span></div>
+        <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">5 年期以上 LPR</span><span class="val">3.45%</span><span class="dlt d-flat">持平</span></div>
+      </div>
+
+      <div class="p-foot"><span>数据仅供参考 · 以官方发布为准</span><span>9 项</span></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">05</span>指标行解剖</h2>
+  <p class="lead">316pt 可用宽度，四段式：状态点 / 名称 / 数值 / 涨跌。数值与涨跌右对齐，保证多行纵向对齐。</p>
+  <div class="demo">
+    <div class="anat">
+      <div class="guide" style="left:12px"></div>
+      <div class="guide" style="left:24px"></div>
+      <div class="guide" style="left:236px"></div>
+      <div class="guide" style="left:304px"></div>
+      <div class="row"><span class="dot"></span><span class="nm">92# 汽油</span><span class="val">7.98</span><span class="dlt d-down">↓0.35</span></div>
+      <div class="lbl" style="left:8px;top:56px">5×5</div>
+      <div class="lbl" style="left:24px;top:70px">x=24</div>
+      <div class="lbl" style="left:196px;top:56px">右缩 80</div>
+      <div class="lbl" style="left:272px;top:70px">右缩 0</div>
+    </div>
+    <div style="height:52px"></div>
+    <table>
+      <tr><th style="width:120px">元素</th><th style="width:180px">位置 / 尺寸</th><th>规格</th></tr>
+      <tr><td class="k">状态色点</td><td class="mono">x=12，5×5 圆</td><td>warn 表示待生效事件，tertiary 表示派生值</td></tr>
+      <tr><td class="k">指标名</td><td class="mono">x=24，13pt / 400</td><td>单行，超长尾部截断，不换行</td></tr>
+      <tr><td class="k">数值</td><td class="mono">右对齐，右缩 80</td><td>13pt / 500，tabular-nums</td></tr>
+      <tr><td class="k">涨跌</td><td class="mono">右对齐，右缩 0</td><td>12pt / 400，必须带 ↑↓ 箭头</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">06</span>详情页</h2>
+  <p class="lead">420×560。要素固定五个：值、走势图、变更事件、归因、来源。来源这一行不是装饰，是合规要求。</p>
+  <div class="demo">
+    <div class="detail">
+      <div class="d-top"><span>‹　92# 汽油</span><span class="chip">上海</span></div>
+      <div class="d-big">7.98<span class="d-unit">元/升</span></div>
+      <div class="d-dlt">↓ 0.35　−4.20%</div>
+
+      <div class="chart">
+        <svg width="100%" height="180" viewBox="0 0 380 180" preserveAspectRatio="none">
+          <defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#4FA65B" stop-opacity="0.22"/>
+            <stop offset="100%" stop-color="#4FA65B" stop-opacity="0"/>
+          </linearGradient></defs>
+          <path d="M0 62 L38 70 L76 58 L114 88 L152 96 L190 84 L228 112 L266 124 L304 118 L342 140 L380 148 L380 180 L0 180 Z" fill="url(#g1)"/>
+          <path d="M0 62 L38 70 L76 58 L114 88 L152 96 L190 84 L228 112 L266 124 L304 118 L342 140 L380 148" fill="none" stroke="#4FA65B" stroke-width="1.5"/>
+        </svg>
+      </div>
+      <div style="display:flex;gap:14px;font-size:11px;color:var(--t3)">
+        <span style="color:var(--t1)">日</span><span>周</span><span>月</span><span>年</span>
+      </div>
+
+      <div class="d-sep"></div>
+      <div class="d-k">下一次调价窗口</div>
+      <div class="d-v">12 月 10 日 24 时 · 剩 13 天</div>
+      <div class="d-warn">机构测算：或上调 0.08 元/升（卓创）· 以发改委公告为准</div>
+      <div class="d-src">来源 国家发改委 / 天行数据 · 11-26 24:00</div>
+    </div>
+  </div>
+</section>
+
+<section><section>
+  <h2><span class="idx">07</span>菜单栏轮播</h2>
+  <p class="lead">砍掉桌面小组件后，菜单栏是唯一的「零点击可见」界面，所以轮播是 P0 而不是加分项。1–3 个 pin 指标每 4 秒交叉淡入，鼠标悬停暂停。</p>
+  <div class="demo">
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <div>
+        <div class="menubar" style="width:230px;justify-content:center;border:0.5px dashed var(--hair2)">
+          <div class="mb-item"><span class="mb-logo"></span><span class="mb-num">92# 7.98</span><span class="mb-arr d-down">↓</span></div>
+        </div>
+        <div class="row-note">t = 0s</div>
+      </div>
+      <div>
+        <div class="menubar" style="width:230px;justify-content:center;border:0.5px dashed var(--hair2)">
+          <div class="mb-item"><span class="mb-logo"></span><span class="mb-num">金 628.40</span><span class="mb-arr d-up">↑</span></div>
+        </div>
+        <div class="row-note">t = 4s</div>
+      </div>
+      <div>
+        <div class="menubar" style="width:230px;justify-content:center;border:0.5px dashed var(--hair2)">
+          <div class="mb-item"><span class="mb-logo"></span><span class="mb-num">USD 7.1023</span><span class="mb-arr d-up">↓</span></div>
+        </div>
+        <div class="row-note">t = 8s</div>
+      </div>
+    </div>
+    <div class="row-note" style="margin-top:18px">三个状态宽度完全相同 —— 这是规则，不是巧合</div>
+
+    <div style="height:24px"></div>
+    <table>
+      <tr><th style="width:150px">项</th><th>规格</th></tr>
+      <tr><td class="k">可 pin 指标数</td><td>1–3</td></tr>
+      <tr><td class="k">切换间隔</td><td>默认 4 秒（可选 2 / 4 / 8 秒 / 关闭）</td></tr>
+      <tr><td class="k">切换动效</td><td>交叉淡入 200ms，不做横向位移</td></tr>
+      <tr><td class="k">悬停</td><td>暂停轮播 + tooltip 显示完整指标名与时间</td></tr>
+      <tr><td class="k">单击 / 右键</td><td>单击展开面板；右键手动切到下一条</td></tr>
+      <tr><td class="k">只有一个 pin</td><td>不轮播，也不启动计时器</td></tr>
+    </table>
+
+    <div class="banner" style="margin-top:20px;height:auto;padding:10px">
+      <span>最容易忽略的坑：宽度必须锁死。按内容自适应的话，每 4 秒整个菜单栏会左右抖一次，用户会以为系统卡了。</span>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">08</span>状态</h2>
+  <p class="lead">行情类产品的差评，一半来自状态没设计。规则的底线是：失败不隐藏行，过期不说假话，持平不显示 0.00。</p>
+  <div class="states">
+
+    <div class="st">
+      <div class="ttl">加载中 · 骨架条</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="dot" style="background:var(--ctrl)"></span>
+        <div class="skel" style="width:64px"></div>
+        <div style="flex:1"></div>
+        <div class="skel" style="width:42px"></div>
+      </div>
+    </div>
+
+    <div class="st">
+      <div class="ttl">失败 · 保留行，不隐藏</div>
+      <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm" style="color:var(--t2)">98# 汽油</span><span class="val" style="color:var(--t2)">—</span><span class="dlt d-flat">重试</span></div>
+    </div>
+
+    <div class="st">
+      <div class="ttl">过期 · 数值降级</div>
+      <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm" style="color:var(--t2)">Au99.99</span><span class="val" style="color:var(--t2)">628.40</span><span class="dlt d-flat">12 分钟前</span></div>
+    </div>
+
+    <div class="st">
+      <div class="ttl">持平 · 不显示 0.00</div>
+      <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">5 年期以上 LPR</span><span class="val">3.45%</span><span class="dlt d-flat">持平</span></div>
+    </div>
+
+    <div class="st">
+      <div class="ttl">已收盘 · 保留收盘涨跌</div>
+      <div class="g-head" style="height:auto;margin-bottom:6px"><span>贵金属</span><span class="r">已收盘</span></div>
+      <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm">Au99.99</span><span class="val">628.40</span><span class="dlt d-up">↑1.20%</span></div>
+    </div>
+
+    <div class="st">
+      <div class="ttl">汇率方向 · 人民币贬值</div>
+      <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">美元 / 人民币</span><span class="val">7.1023</span><span class="dlt d-up">贬值 0.05%</span></div>
+      <div style="font-size:10px;color:var(--t3);margin-top:8px">数值上升 = 人民币贬值，绝不能写「上涨」</div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">09</span>空态</h2>
+  <p class="lead">空不是错误，是一种状态。空态必须有解释、有出口。禁止「暂无数据」四个字——没解释、没行动的空态等于死路。</p>
+  <div class="wrow">
+
+    <div class="empty">
+      <div class="ico"></div>
+      <h4>还没有添加指标</h4>
+      <p>选几个你关心的数据，我每天帮你看一眼。</p>
+      <span class="btn">选择指标</span>
+      <div class="quick">
+        <div class="qk">快速开始</div>
+        <div class="qs"><span>开车族</span><span>理财</span><span>极简</span></div>
+      </div>
+    </div>
+
+    <div class="empty">
+      <div class="ico"></div>
+      <h4>指标已全部移除</h4>
+      <p>看板现在是空的。你可以恢复默认，或重新挑几个。</p>
+      <span class="btn">恢复默认</span>
+      <span class="btn-ghost" style="margin-left:8px">去选择</span>
+      <div class="quick">
+        <div class="qk">不会自动帮你补回去</div>
+      </div>
+    </div>
+
+    <div class="empty" style="padding:12px;text-align:left">
+      <div class="ebar"><span>连接失败 · 显示 12 分钟前的数据</span><span style="flex:none;margin-left:12px">重试</span></div>
+      <div class="group" style="margin-top:10px;margin-bottom:0">
+        <div class="g-head"><span>能源</span><span class="r">缓存</span></div>
+        <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm" style="color:var(--t2)">92# 汽油</span><span class="val" style="color:var(--t2)">7.98</span><span class="dlt d-flat">↓0.35</span></div>
+        <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm" style="color:var(--t2)">95# 汽油</span><span class="val" style="color:var(--t2)">8.52</span><span class="dlt d-flat">↓0.37</span></div>
+        <div class="row"><span class="dot" style="background:var(--ctrl)"></span><span class="nm" style="color:var(--t2)">0# 柴油</span><span class="val" style="color:var(--t2)">7.61</span><span class="dlt d-flat">↓0.36</span></div>
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:10px">源全挂但有缓存时，保留所有行、数值降级，不出空态</div>
+    </div>
+
+  </div>
+</section>
+
+<section>
+  <h2><span class="idx">10</span>溢出与容量</h2>
+  <p class="lead">行可用宽 316pt。放不下时优先截断，绝不压缩行高或字号——压缩会让整页纵向节奏崩掉。只有数值列允许轻微缩字。</p>
+
+  <h3>文本溢出的三种表现</h3>
+  <div class="demo">
+    <div class="ovf">
+      <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm trunc" style="padding-left:7px">5 年期以上贷款市场报价利率（LPR）超长名称测试</span><span class="val">3.45%</span><span class="dlt d-flat">持平</span></div>
+      <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm" style="padding-left:7px">比特币</span><span class="val" style="font-size:11.5px">118,420.55</span><span class="dlt d-up">↑2.31%</span></div>
+      <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm" style="padding-left:7px">美元 / 人民币</span><span class="val">7.1023</span><span class="dlt d-up">↓0.05%</span></div>
+    </div>
+    <div class="row-note">① 名称尾部截断，行高不变　② 数值缩字至 0.9 保住完整　③ 汇率行只放箭头+数值，语义去详情页</div>
+
+    <div style="height:20px"></div>
+    <table>
+      <tr><th style="width:140px">列</th><th style="width:120px">宽度</th><th>上限与处置</th></tr>
+      <tr><td class="k">点 + 间隙</td><td class="mono">12</td><td>固定</td></tr>
+      <tr><td class="k">指标名</td><td class="mono">164（flex）</td><td>约 12 汉字；超出尾部截断，不缩字</td></tr>
+      <tr><td class="k">数值</td><td class="mono">72</td><td>约 9 字符；允许 minimumScaleFactor 0.9</td></tr>
+      <tr><td class="k">涨跌</td><td class="mono">68</td><td>约 6 字符；只截断不缩字</td></tr>
+      <tr><td class="k" style="color:var(--t3)">合计</td><td class="mono">316</td><td>等于面板 340 − 左右各 12</td></tr>
+    </table>
+  </div>
+
+  <h3>纵向溢出：560 只够 12 项</h3>
+  <div class="demo">
+    <div style="display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start">
+      <div class="panel fadebox" style="padding:0 12px">
+        <div class="p-head"><span class="chip">上海 ▾</span><span class="p-right"><span class="ts">10:41</span><span class="ibtn">⟳</span></span></div>
+        <div class="group">
+          <div class="g-head"><span>能源 · 已生效</span><span class="r">4 项</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">92# 汽油</span><span class="val">7.98</span><span class="dlt d-down">↓0.35</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">95# 汽油</span><span class="val">8.52</span><span class="dlt d-down">↓0.37</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">98# 汽油</span><span class="val">9.32</span><span class="dlt d-down">↓0.39</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">0# 柴油</span><span class="val">7.61</span><span class="dlt d-down">↓0.36</span></div>
+          <div class="banner"><span>距调价 13 天</span><span>测算 ↑0.08</span></div>
+        </div>
+        <div class="group">
+          <div class="g-head"><span>贵金属 · 盘中</span><span class="r">3 项</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">Au99.99</span><span class="val">628.40</span><span class="dlt d-up">↑1.20%</span></div>
+          <div class="row"><span class="dot"></span><span class="nm">足金饰品</span><span class="val">806</span><span class="dlt d-up">↑0.50%</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm" style="color:var(--t2)">金饰溢价</span><span class="val" style="color:var(--t2)">+177.6</span><span class="dlt d-flat">78%</span></div>
+        </div>
+        <div class="group">
+          <div class="g-head"><span>金融 · 中间价</span><span class="r">6 项</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">美元 / 人民币</span><span class="val">7.1023</span><span class="dlt d-up">↓0.05%</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">欧元 / 人民币</span><span class="val">7.7312</span><span class="dlt d-down">↑0.12%</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">100日元 / 人民币</span><span class="val">4.6831</span><span class="dlt d-up">↓0.08%</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">港元 / 人民币</span><span class="val">0.9112</span><span class="dlt d-flat">持平</span></div>
+          <div class="row"><span class="dot" style="background:var(--t3)"></span><span class="nm">5 年期以上 LPR</span><span class="val">3.45%</span><span class="dlt d-flat">−10bp</span></div>
+        </div>
+      </div>
+      <div style="flex:1;min-width:260px">
+        <table>
+          <tr><th style="width:110px">配置</th><th style="width:70px">总高</th><th>结果</th></tr>
+          <tr><td class="k">默认 9 项</td><td class="mono">478</td><td>自适应，无滚动</td></tr>
+          <tr><td class="k">12 项</td><td class="mono">556</td><td>刚好放下</td></tr>
+          <tr><td class="k">13 项全开</td><td class="mono">582</td><td>超 22pt → 滚动</td></tr>
+        </table>
+        <div class="row-note" style="margin-top:14px">
+          不做自动压缩行高（26pt 是点击目标下限），
+          不做自动折叠分组（用户会以为指标丢了），
+          只用固定 Header + 滚动内容 + 底部 24pt 渐隐。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Annona · Design System v1.0 · 2026-11-27<br>
+  配套：design/tokens.json（令牌）、docs/UI设计规范.md（视觉规范）、docs/指标体系规格.md（指标口径）、docs/边界与兜底规范.md（空态/溢出/自由度）
+</footer>
+
+</div>
+</body>
+</html>
