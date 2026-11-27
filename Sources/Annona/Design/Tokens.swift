@@ -36,6 +36,11 @@ enum Tokens {
         static let panelWidth: CGFloat = 340
         static let panelMinHeight: CGFloat = 320
         static let panelMaxHeight: CGFloat = 560
+        /// 详情页单独的高度上限。
+        ///
+        /// 面板只有 5 行短内容，560 绰绰有余；详情页有图表 + 成本测算 + 调价窗口 + 来源四段，
+        /// 用同一个上限就必然要滚动。详情页一屏看全是硬需求，滚动条在这里是缺陷不是功能。
+        static let detailMaxHeight: CGFloat = 660
         static let panelPadding: CGFloat = 12
         static let headerHeight: CGFloat = 44
         static let footerHeight: CGFloat = 32
@@ -48,7 +53,9 @@ enum Tokens {
         static let bannerHeight: CGFloat = 28
 
         static let detailWidth: CGFloat = 420
-        static let chartHeight: CGFloat = 180
+        /// 详情页曲线高度。原来 180，压缩到 128 后整页才能一屏放下；
+        /// 128 对 7 个点的折线仍然足够看清起伏。
+        static let chartHeight: CGFloat = 128
     }
 
     // MARK: 字体（数字一律等宽，见 UI 设计规范 §3）

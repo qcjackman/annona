@@ -43,6 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 PanelRenderer.render()
                 PanelRenderer.renderDetail(.fuel92, to: "/tmp/annona-detail-fuel.png")
                 PanelRenderer.renderDetail(.fuelEvent, to: "/tmp/annona-detail-event.png")
+                PanelRenderer.renderProvincePicker(to: "/tmp/annona-province.png")
                 exit(0)
             }
             return

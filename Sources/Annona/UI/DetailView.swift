@@ -49,8 +49,14 @@ struct DetailView: View {
             }
         }
         .frame(width: Tokens.Size.panelWidth)
-        .frame(maxHeight: Tokens.Size.panelMaxHeight, alignment: .top)
+                .frame(maxHeight: detailHeight, alignment: .top)
         .background(Tokens.window)
+    }
+
+    /// 660 是常规屏的目标值；小屏笔记本（如 1280×800）要跟着缩，否则底部会被切
+    private var detailHeight: CGFloat {
+        let visible = NSScreen.main?.visibleFrame.height ?? 800
+        return min(Tokens.Size.detailMaxHeight, visible - 120)
     }
 
     private var navBar: some View {
@@ -225,7 +231,7 @@ struct DetailView: View {
         let items = Array(state.fuelHistory.prefix(10))
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Divider().overlay(Tokens.hairline).padding(.vertical, 16)
+                Divider().overlay(Tokens.hairline).padding(.vertical, 12)
 
                 HStack {
                     Text("历次调价")
@@ -276,7 +282,7 @@ struct DetailView: View {
             let consumption = state.fuelConsumption
 
             VStack(alignment: .leading, spacing: 0) {
-                Divider().overlay(Tokens.hairline).padding(.vertical, 16)
+                Divider().overlay(Tokens.hairline).padding(.vertical, 12)
 
                 Text("按当前价格测算")
                     .font(Tokens.Font.micro)
@@ -326,7 +332,7 @@ struct DetailView: View {
     private var eventBlock: some View {
         let eventQuote = state.quote(.fuelEvent)
         return VStack(alignment: .leading, spacing: 0) {
-            Divider().overlay(Tokens.hairline).padding(.vertical, 16)
+            Divider().overlay(Tokens.hairline).padding(.vertical, 12)
             Text("下一次调价窗口")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
@@ -382,6 +388,6 @@ struct DetailView: View {
         .buttonStyle(.plain)
         .disabled(spec.sourceURL == nil)
         .help(spec.sourceURL == nil ? "该指标无公开来源页" : "在浏览器中打开数据来源")
-        .padding(.top, 20)
+        .padding(.top, 14)
     }
 }

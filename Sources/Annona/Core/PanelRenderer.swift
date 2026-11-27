@@ -49,6 +49,13 @@ enum PanelRenderer {
     }
 
     /// 详情页也渲染一张，用于检查大数字与符号的比例
+    /// 省份浮层单独渲染（popover 无法离屏捕获，只能渲染内容本身）
+    static func renderProvincePicker(to path: String) {
+        let view = ProvincePicker(current: "北京", onSelect: { _ in })
+            .background(Tokens.window)
+        capture(view, to: path)
+    }
+
     static func renderDetail(_ id: MetricID, to path: String) {
         let view = DetailView(metricID: id, onBack: {})
             .environmentObject(AppState.shared)

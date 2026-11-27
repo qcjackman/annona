@@ -266,10 +266,30 @@ struct NationCard: View {
 
 struct OverviewPanel: View {
     @EnvironmentObject private var state: AppState
+    @State private var showProvincePicker = false
 
     var body: some View {
         VStack(spacing: 0) {
             header
+            if showProvincePicker {
+                ProvincePicker(current: state.province) { picked in
+                    withAnimation(.easeOut(duration: 0.16)) { showProvincePicker = false }
+                    guard picked != state.province else { return }
+                    state.province = picked
+                    Task { await state.refresh(force: true) }
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Tokens.card)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Tokens.strongBorder, lineWidth: 0.5)
+                )
+                .padding(.horizontal, Tokens.Size.panelPadding)
+                .padding(.bottom, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             content
             footer
         }
@@ -287,30 +307,22 @@ struct OverviewPanel: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            // 31 个省按大区分组。只列几个的话，其余地方的用户根本选不到自己。
-            Menu(state.province) {
-                ForEach(Province.regions) { region in
-                    Section(region.name) {
-                        ForEach(region.provinces, id: \.self) { p in
-                            Button {
-                                guard p != state.province else { return }
-                                state.province = p
-                                Task { await state.refresh(force: true) }
-                            } label: {
-                                if p == state.province {
-                                    Label(p, systemImage: "checkmark")
-                                } else {
-                                    Text(p)
-                                }
-                            }
-                        }
-                    }
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    showProvincePicker.toggle()
                 }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(state.province)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Tokens.textPrimary)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Tokens.textTertiary)
+                }
+                .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.visible)
-            .fixedSize()
-            .font(Tokens.Font.micro)
+            .buttonStyle(.plain)
 
             Spacer()
 
@@ -426,7 +438,8 @@ struct OverviewPanel: View {
         let nationH: CGFloat = state.nationRank == nil
             ? 0
             : (76 + Tokens.Size.groupGap)
-        let total = Tokens.Size.headerHeight + cardH + 10 + nationH
+        let pickerH: CGFloat = showProvincePicker ? (116 + 8) : 0
+        let total = Tokens.Size.headerHeight + pickerH + cardH + 10 + nationH
             + Tokens.Size.footerHeight + 8
         return min(total, Tokens.Size.panelMaxHeight)
     }
