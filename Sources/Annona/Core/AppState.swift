@@ -22,7 +22,18 @@ final class AppState: ObservableObject {
     /// 本省 92# 在全国 31 省中的位置。nil = 还没拿到全国表
     @Published private(set) var nationRank: NationRank?
     private var lastNationFetch: Date?
-    private var nationTable: [SoyoujiaOilProvider.ProvincePrice] = []
+    private var nationTable: [SoyoujiaOilProvider.ProvincePrices] = []
+
+    /// 榜单看哪个标号（92 / 95 / 98 / 0#）
+    @Published var nationMetric: MetricID = .fuel92 {
+        didSet {
+            guard nationMetric != oldValue, !nationTable.isEmpty else { return }
+            nationRank = NationRank.compute(nationTable, province: province, metric: nationMetric)
+        }
+    }
+
+    /// 是否正在看全国排行榜
+    @Published var showingNationRank = false
     private let nationTTL: TimeInterval = 3 * 3600
 
     // MARK: 配置（W1 直接落在 UserDefaults，W2 迁到配置文件）
@@ -96,8 +107,13 @@ final class AppState: ObservableObject {
         lastRefresh = list.map(\.fetchedAt).max()
     }
 
+    /// 只缓存**成功**的结果。
+    ///
+    /// 曾经把 `unavailable` 也写进去，导致一次网络抖动就被固化：
+    /// 下次启动读到「未过期」的失败结果，整个 TTL（3 小时）内都不会重试，
+    /// 界面一直是「—」，而 footer 还显示正常——最难排查的那种状态。
     private func saveCache() {
-        let list = Array(quotes.values)
+        let list = quotes.values.filter { $0.state != .unavailable }
         guard !list.isEmpty, let data = try? JSONEncoder().encode(list) else { return }
         defaults.set(data, forKey: cacheKey)
     }
@@ -147,6 +163,7 @@ final class AppState: ObservableObject {
             let spec = MetricCatalog.spec(quote.id)
             if !force,
                let existing = merged[quote.id],
+               existing.state != .unavailable,      // 失败结果不算缓存，必须重试
                context.now.timeIntervalSince(existing.fetchedAt) < spec.ttl {
                 continue                      // 未过期，保留
             }
@@ -230,7 +247,7 @@ final class AppState: ObservableObject {
             lastNationFetch = .now
         }
         if !nationTable.isEmpty {
-            nationRank = NationRank.compute(nationTable, province: province)
+            nationRank = NationRank.compute(nationTable, province: province, metric: nationMetric)
         }
     }
 

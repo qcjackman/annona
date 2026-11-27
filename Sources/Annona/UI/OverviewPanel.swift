@@ -187,41 +187,53 @@ struct NationCard: View {
     @EnvironmentObject private var state: AppState
 
     var body: some View {
-        if let rank = state.nationRank, let me = rank.selfEntry {
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 4) {
-                    Text("全国 92# 对比")
-                        .font(Tokens.Font.micro)
-                        .foregroundStyle(Tokens.textTertiary)
-                    Spacer(minLength: 4)
-                    Text("\(rank.total) 省")
-                        .font(Tokens.Font.micro)
-                        .foregroundStyle(Tokens.textTertiary)
-                }
+        if let rank = state.nationRank,
+           let me = rank.selfEntry,
+           let low = rank.lowest,
+           let high = rank.highest {
+            Button {
+                state.showingNationRank = true
+            } label: {
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack(spacing: 4) {
+                        Text("全国 \(gradeLabel(rank.metric)) 对比")
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.textTertiary)
+                        Spacer(minLength: 4)
+                        Text("\(rank.total) 省")
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.textTertiary)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(Tokens.textTertiary.opacity(0.7))
+                    }
 
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(me.name)
-                        .font(Tokens.Font.body)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Text("¥" + QuoteFormatter.value(me.price, decimals: 2))
-                        .font(Tokens.Font.value)
-                        .foregroundStyle(Tokens.textPrimary)
-                    Spacer(minLength: 4)
-                    Text(positionText(rank))
-                        .font(Tokens.Font.caption)
-                        .foregroundStyle(positionColor(rank))
-                }
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(me.name)
+                            .font(Tokens.Font.body)
+                            .foregroundStyle(Tokens.textPrimary)
+                        Text("¥" + QuoteFormatter.value(me.price, decimals: 2))
+                            .font(Tokens.Font.value)
+                            .foregroundStyle(Tokens.textPrimary)
+                        Spacer(minLength: 4)
+                        Text(positionText(rank))
+                            .font(Tokens.Font.caption)
+                            .foregroundStyle(positionColor(rank))
+                    }
 
-                positionBar(rank)
+                    positionBar(rank)
 
-                HStack(spacing: 0) {
-                    Text("最低 \(rank.lowest.name) \(QuoteFormatter.value(rank.lowest.price, decimals: 2))")
-                    Spacer(minLength: 6)
-                    Text("最高 \(rank.highest.name) \(QuoteFormatter.value(rank.highest.price, decimals: 2))")
+                    HStack(spacing: 0) {
+                        Text("最低 \(low.name) \(QuoteFormatter.value(low.price, decimals: 2))")
+                        Spacer(minLength: 6)
+                        Text("最高 \(high.name) \(QuoteFormatter.value(high.price, decimals: 2))")
+                    }
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textTertiary)
                 }
-                .font(Tokens.Font.micro)
-                .foregroundStyle(Tokens.textTertiary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .padding(.horizontal, Tokens.Size.cardPaddingH)
             .padding(.vertical, Tokens.Size.cardPaddingV)
             .background(
@@ -229,6 +241,12 @@ struct NationCard: View {
                     .fill(Tokens.card)
             )
         }
+    }
+
+    /// 「92# 汽油」→「92#」，标题里只要标号，不要重复「汽油」
+    private func gradeLabel(_ id: MetricID) -> String {
+        MetricCatalog.spec(id).displayName
+            .components(separatedBy: " ").first ?? id.rawValue
     }
 
     private func positionText(_ rank: NationRank) -> String {
@@ -246,7 +264,8 @@ struct NationCard: View {
     /// 一根细条标出本省在「最低 ← → 最高」之间的位置
     private func positionBar(_ rank: NationRank) -> some View {
         let span = max(rank.spread, 0.01)
-        let fraction = rank.selfEntry.map { ($0.price - rank.lowest.price) / span } ?? 0.5
+        let lowPrice = rank.lowest?.price ?? 0
+        let fraction = rank.selfEntry.map { ($0.price - lowPrice) / span } ?? 0.5
 
         return GeometryReader { geo in
             ZStack(alignment: .leading) {

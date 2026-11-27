@@ -37,10 +37,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppState.shared.startRotation()
                 await AppState.shared.refresh()
                 try? await Task.sleep(for: .seconds(0.8))
+                let q92 = AppState.shared.quote(.fuel92)
+                print("渲染前：quotes 数量=\(AppState.shared.quotes.count) fuel92=\(q92.value.map { String(format: "%.2f", $0) } ?? "nil") state=\(q92.state.rawValue)")
                 PanelRenderer.render()
                 PanelRenderer.renderDetail(.fuel92, to: "/tmp/annona-detail-fuel.png")
                 PanelRenderer.renderDetail(.fuelEvent, to: "/tmp/annona-detail-event.png")
                 PanelRenderer.renderProvincePicker(to: "/tmp/annona-province.png")
+                AppState.shared.showingNationRank = true
+                try? await Task.sleep(for: .seconds(0.3))
+                PanelRenderer.renderNationRank(to: "/tmp/annona-rank.png")
+                AppState.shared.nationMetric = .fuel95
+                try? await Task.sleep(for: .seconds(0.3))
+                PanelRenderer.renderNationRank(to: "/tmp/annona-rank95.png")
                 exit(0)
             }
             return

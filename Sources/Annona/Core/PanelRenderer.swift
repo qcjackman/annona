@@ -56,6 +56,13 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
+    static func renderNationRank(to path: String) {
+        let view = NationRankView()
+            .environmentObject(AppState.shared)
+            .background(Tokens.window)
+        capture(view, to: path)
+    }
+
     static func renderDetail(_ id: MetricID, to path: String) {
         let view = DetailView(metricID: id, onBack: {})
             .environmentObject(AppState.shared)

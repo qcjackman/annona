@@ -243,9 +243,23 @@ struct SoyoujiaOilProvider: QuoteProvider {
 
     // MARK: - 全国 31 省横向对比
 
-    struct ProvincePrice: Sendable {
+    /// 一个省的四个标号价格（某标号不供应时为 nil）
+    struct ProvincePrices: Sendable {
         let name: String
-        let price: Double
+        let p92: Double?
+        let p95: Double?
+        let p98: Double?
+        let p0: Double?
+
+        func price(for id: MetricID) -> Double? {
+            switch id {
+            case .fuel92:  return p92
+            case .fuel95:  return p95
+            case .fuel98:  return p98
+            case .diesel0: return p0
+            default:       return nil
+            }
+        }
     }
 
     /// 抓首页的全国 31 省价格表（92#）。
@@ -253,12 +267,12 @@ struct SoyoujiaOilProvider: QuoteProvider {
     /// 首页与省级页是两个 URL：首页给全国 31 行（71KB），省级页给单省的价格卡 + 历史（565KB）。
     /// 为了「本省在全国排第几」这一条，值得多这一次请求——这也是只有油价能做到的事，
     /// 金价汇率都是全国一个数，根本没有横向对比的余地。
-    static func fetchNationTable() async throws -> [ProvincePrice] {
+    static func fetchNationTable() async throws -> [ProvincePrices] {
         let html = try await HTTP.text(base, timeout: 20)
         return parseNationTable(html)
     }
 
-    static func parseNationTable(_ html: String) -> [ProvincePrice] {
+    static func parseNationTable(_ html: String) -> [ProvincePrices] {
         // 每行按 `<a href="/slug"` 切块，块内是「省名 + 8 个 flex-1 数值」
         let rowMarker = #"<a href="/[a-z]+"[^>]*>"#
         guard let rowRegex = try? NSRegularExpression(pattern: rowMarker) else { return [] }
@@ -266,7 +280,7 @@ struct SoyoujiaOilProvider: QuoteProvider {
         let hits = rowRegex.matches(in: html, range: NSRange(location: 0, length: ns.length))
         guard !hits.isEmpty else { return [] }
 
-        var out: [ProvincePrice] = []
+        var out: [ProvincePrices] = []
         for (idx, hit) in hits.enumerated() {
             let start = hit.range.location
             let end = idx + 1 < hits.count ? hits[idx + 1].range.location : min(start + 2000, ns.length)
@@ -274,16 +288,24 @@ struct SoyoujiaOilProvider: QuoteProvider {
 
             guard let name = firstGroup(row, pattern: #"truncate">([^<]{2,10})</span>"#) else { continue }
 
-            // 列序：89 / 92 / 95 / 98 / 0 / -10 / -20 / -35，取第 2 个
+            // 列序：89 / 92 / 95 / 98 / 0 / -10 / -20 / -35
             let cellPattern = #"flex-1 text-center[^"]*">([^<]*)</div>"#
             guard let cellRegex = try? NSRegularExpression(pattern: cellPattern) else { continue }
             let rowNS = row as NSString
             let cells = cellRegex.matches(in: row, range: NSRange(location: 0, length: rowNS.length))
-            guard cells.count > 1 else { continue }
-            let raw = rowNS.substring(with: cells[1].range(at: 1)).trimmingCharacters(in: .whitespaces)
-            guard let price = Double(raw) else { continue }
+            guard cells.count > 4 else { continue }
 
-            out.append(ProvincePrice(name: name, price: price))
+            func cell(_ i: Int) -> Double? {
+                let raw = rowNS.substring(with: cells[i].range(at: 1)).trimmingCharacters(in: .whitespaces)
+                return Double(raw)
+            }
+            guard let p92 = cell(1) else { continue }
+
+            out.append(ProvincePrices(name: name,
+                                      p92: p92,
+                                      p95: cell(2),
+                                      p98: cell(3),
+                                      p0: cell(4)))
         }
         return out
     }
