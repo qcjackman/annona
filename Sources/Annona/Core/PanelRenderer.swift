@@ -12,7 +12,7 @@ import AppKit
 enum PanelRenderer {
 
     static func render(to path: String = "/tmp/annona-panel.png") {
-        let view = OverviewPanel()
+        let view = OverviewPanel(autoRefresh: false)
             .environmentObject(AppState.shared)
             .background(Tokens.window)
         capture(view, to: path)

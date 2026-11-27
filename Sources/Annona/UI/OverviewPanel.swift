@@ -287,6 +287,13 @@ struct OverviewPanel: View {
     @EnvironmentObject private var state: AppState
     @State private var showProvincePicker = false
 
+    /// 打开面板时是否强制刷新一次。
+    ///
+    /// 真实运行必须是 true（「打开即刷新」是设计）。但离屏渲染时要关掉：
+    /// `.task` 会发起 force refresh，而它中途会把 quotes 置空，
+    /// 如果渲染流程还要接着画别的页面，就会读到空数据（实测表现为设置页的测算行消失）。
+    var autoRefresh: Bool = true
+
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -307,6 +314,7 @@ struct OverviewPanel: View {
         }
         .background(Tokens.window)
         .task {
+            guard autoRefresh else { return }
             state.startRotation()
             await state.refresh(force: true)   // 打开即强刷
         }

@@ -118,12 +118,31 @@ struct SettingsView: View {
             numberRow("油箱容量", value: $state.tankCapacity, unit: "升")
             numberRow("百公里油耗", value: $state.fuelConsumption, unit: "升 / 100km")
 
+            // 把这些参数“用在哪”直接算给用户看。
+            // 之前只在油品详情页显示，用户改了参数却不知道有没有生效。
             Text("用于「加满一箱」「每公里油费」测算，不联网。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
+
+            if let preview = carPreview {
+                Text(preview)
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 3)
+            }
         }
+    }
+
+    /// 「按北京 92# 8.02：加满 ¥521 · 每公里 ¥0.84」
+    private var carPreview: String? {
+        guard let price = state.quote(.fuel92).value, price > 0 else { return nil }
+        let full = price * state.tankCapacity
+        let perKm = price * state.fuelConsumption / 100
+        return String(format: "按%@ 92# %.2f 元/升：加满 ¥%.0f · 每公里 ¥%.2f",
+                      state.province, price, full, perKm)
     }
 
     private func numberRow(_ label: String, value: Binding<Double>, unit: String) -> some View {

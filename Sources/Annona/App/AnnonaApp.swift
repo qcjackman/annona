@@ -55,6 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print("更新检查结果：\(UpdateChecker.shared.status.text)")
                 AppState.shared.showingSettings = true
                 try? await Task.sleep(for: .seconds(0.3))
+                print("设置页渲染前：fuel92=\(AppState.shared.quote(.fuel92).value.map { String(format: "%.2f", $0) } ?? "nil") tank=\(AppState.shared.tankCapacity) cons=\(AppState.shared.fuelConsumption)")
                 PanelRenderer.renderSettings(to: "/tmp/annona-settings.png")
                 AppState.shared.showingSettings = false
                 exit(0)
