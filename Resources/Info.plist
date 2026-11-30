@@ -10,6 +10,8 @@
     <string>com.shaun.annona</string>
     <key>CFBundleExecutable</key>
     <string>Annona</string>
+    <key>CFBundleIconFile</key>
+    <string>Annona.icns</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>

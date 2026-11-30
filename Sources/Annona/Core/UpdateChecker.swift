@@ -142,6 +142,11 @@ final class UpdateChecker: ObservableObject {
 
     /// 逐段比较，缺的段按 0 处理（`0.2` 视作 `0.2.0`）
     static func isNewer(_ remote: String, than local: String) -> Bool {
+        // 本地版本不是数字（从 SwiftPM 产物直接跑时是 `dev`），无法比较。
+        // 早期没挡住这一条，`dev` 被解析成 [0]，结果 0.1.0 > 0 判成「有新版本」——
+        // 明明跑的就是最新版，却提示升级。
+        guard local.first?.isNumber == true else { return false }
+
         let r = remote.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
         let l = local.split(separator: ".").map { Int($0.prefix(while: \.isNumber)) ?? 0 }
         for i in 0..<max(r.count, l.count) {

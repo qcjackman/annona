@@ -4,3 +4,9 @@ build/
 .swiftpm/
 .DS_Store
 Secrets.xcconfig
+
+# 分发产物（dmg / zip），不提交
+outputs/
+
+# WorkBuddy 项目数据（工作日志、会话状态），不提交
+.workbuddy/
