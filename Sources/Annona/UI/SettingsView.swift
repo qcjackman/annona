@@ -8,6 +8,7 @@ import AppKit
 struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var updater = UpdateChecker.shared
+    @ObservedObject private var launch = LaunchAtLogin.shared
 
     @State private var showProvincePicker = false
 
@@ -17,6 +18,8 @@ struct SettingsView: View {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     provinceSection
+                    separator
+                    launchSection
                     separator
                     carSection
                     separator
@@ -109,7 +112,36 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 我的车
+    // MARK: 开机启动
+
+    private var launchSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("开机自动启动")
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    if let msg = launch.message {
+                        Text(msg)
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.warn)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 6)
+                Toggle("", isOn: Binding(
+                    get: { launch.isEnabled },
+                    set: { launch.set($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+            }
+            .frame(minHeight: 30)
+        }
+    }
+
+    // MARK: 开机启动
 
     private var carSection: some View {
         VStack(alignment: .leading, spacing: 0) {

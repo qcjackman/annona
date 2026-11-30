@@ -1,5 +1,7 @@
 import SwiftUI
 import AppKit
+import ServiceManagement
+import ServiceManagement
 
 // MARK: - App
 
@@ -62,6 +64,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // 自检：读取开机启动状态（不修改系统设置）
+        if CommandLine.arguments.contains("--test-login") {
+            Task { @MainActor in
+                let launcher = LaunchAtLogin.shared
+                print("开机启动：enabled=\(launcher.isEnabled) status=\(SMAppService.mainApp.status.rawValue)")
+                if let msg = launcher.message { print("提示：\(msg)") }
+
+                if CommandLine.arguments.contains("--do-register") {
+                    do {
+                        try SMAppService.mainApp.register()
+                        print("register() 成功，随后状态：\(SMAppService.mainApp.status.rawValue)")
+                    } catch {
+                        print("register() 失败：\(error.localizedDescription)")
+                    }
+                    do {
+                        try SMAppService.mainApp.unregister()
+                        print("unregister() 完成，恢复状态：\(SMAppService.mainApp.status.rawValue)")
+                    } catch {
+                        print("unregister() 失败：\(error.localizedDescription)")
+                    }
+                }
+                exit(0)
+            }
+            return
+        }
+
+        // 自检：读取开机启动状态（不修改系统设置）
+        if CommandLine.arguments.contains("--test-login") {
+            Task { @MainActor in
+                let launcher = LaunchAtLogin.shared
+                print("开机启动：enabled=\(launcher.isEnabled) status=\(SMAppService.mainApp.status.rawValue)")
+                if let msg = launcher.message { print("提示：\(msg)") }
+
+                if CommandLine.arguments.contains("--do-register") {
+                    do {
+                        try SMAppService.mainApp.register()
+                        print("register() 成功，随后状态：\(SMAppService.mainApp.status.rawValue)")
+                    } catch {
+                        print("register() 失败：\(error.localizedDescription)")
+                    }
+                    do {
+                        try SMAppService.mainApp.unregister()
+                        print("unregister() 完成，恢复状态：\(SMAppService.mainApp.status.rawValue)")
+                    } catch {
+                        print("unregister() 失败：\(error.localizedDescription)")
+                    }
+                }
+                exit(0)
+            }
+            return
+        }
+
         // 自检：程序化打开设置窗口，验证它真能出来
         if CommandLine.arguments.contains("--show-settings") {
             Task { @MainActor in

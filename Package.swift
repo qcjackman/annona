@@ -1,9 +1,9 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
     name: "Annona",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v15)],
     products: [
         .executable(name: "Annona", targets: ["Annona"])
     ],
@@ -12,5 +12,8 @@ let package = Package(
             name: "Annona",
             path: "Sources/Annona"
         )
-    ]
+    ],
+    // 保持 Swift 5 语言模式：升到 Swift 6 严格并发会牵动大量代码，
+    // 这次只需要 macOS 15 的平台声明，不需要改语言模式。
+    swiftLanguageModes: [.v5]
 )
