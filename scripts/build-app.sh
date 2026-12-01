@@ -88,6 +88,32 @@ if [ "$FINAL_VERSION" != "$VERSION" ] || [ "$FINAL_BUILD" != "$BUILD" ]; then
     echo "⚠️ 版本注入与预期不一致，请检查 Info.plist"
     exit 1
 fi
+# MARK: - 分发包（dmg + zip）
+#
+# 用法：ANNONA_MAKE_DMG=1 ./scripts/build-app.sh release
+# dmg 里放 Annona.app + 指向 /Applications 的软链，用户拖一下就装好。
+# 用 -srcfolder 直接压，不需要先 attach——README 记录过 attach 后按空格切分
+# 取挂载点在卷名含空格时会指到旧卷的坑，这里从根上绕开。
+if [ "${ANNONA_MAKE_DMG:-0}" = "1" ]; then
+    echo
+    echo "==> 打包分发包"
+    mkdir -p "$ROOT/outputs"
+    DMG="$ROOT/outputs/Annona-${FINAL_VERSION}.dmg"
+    ZIP="$ROOT/outputs/Annona-${FINAL_VERSION}.zip"
+    STAGE="$(mktemp -d)"
+    cp -R "$APP" "$STAGE/"
+    ln -s /Applications "$STAGE/Applications"
+
+    rm -f "$DMG" "$ZIP"
+    hdiutil create -volname "Annona" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+    # zip 作为备用（某些工具链只吃 zip）
+    ( cd "$ROOT/build" && ditto -c -k --sequesterRsrc --keepParent "Annona.app" "$ZIP" )
+    rm -rf "$STAGE"
+    echo "完成：$DMG"
+    echo "完成：$ZIP"
+    echo "校验：$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
+fi
+
 echo
 echo "运行：open \"$APP\""
 echo "提示：首次运行若被 Gatekeeper 拦，去 系统设置 → 隐私与安全性 → 仍要打开"

@@ -50,6 +50,9 @@ swift build
 # 2. 打包成 .app 并 ad-hoc 签名
 ./scripts/build-app.sh release
 
+# 顺带产出 dmg + zip 到 outputs/（发版用）
+ANNONA_MAKE_DMG=1 ./scripts/build-app.sh release
+
 # 3. 运行
 open build/Annona.app
 ```
