@@ -108,19 +108,26 @@ struct GradeRow: View {
 struct PriceCard: View {
     @EnvironmentObject private var state: AppState
 
+    /// 按用户的可见配置过滤标号行——设置页可隐藏个别标号了。
+    private var visibleGrades: [MetricID] {
+        MetricID.grades.filter { state.visibleMetricIDs.contains($0) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(MetricID.grades) { id in
+            ForEach(visibleGrades) { id in
                 GradeRow(spec: MetricCatalog.spec(id), quote: state.quote(id)) {
                     state.selectedMetric = id
                 }
             }
 
-            Divider()
-                .overlay(Tokens.hairline)
-                .padding(.vertical, 6)
+            if state.visibleMetricIDs.contains(.fuelEvent) {
+                Divider()
+                    .overlay(Tokens.hairline)
+                    .padding(.vertical, 6)
 
-            eventBlock
+                eventBlock
+            }
         }
         .padding(.horizontal, Tokens.Size.cardPaddingH)
         .padding(.vertical, Tokens.Size.cardPaddingV)
@@ -436,13 +443,21 @@ struct OverviewPanel: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             Image(systemName: "fuelpump.slash")
                 .font(.system(size: 22, weight: .light))
                 .foregroundStyle(Tokens.textTertiary)
             Text("还没有选择要显示的指标")
                 .font(Tokens.Font.caption)
                 .foregroundStyle(Tokens.textSecondary)
+            Text("到设置里打开，或一键恢复默认")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+            Button("恢复默认") {
+                state.visibleMetricIDs = MetricCatalog.defaultVisible
+                state.pinnedIDs = [.fuel92]
+            }
+            .controlSize(.small)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

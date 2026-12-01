@@ -33,7 +33,6 @@ struct MockProvider: QuoteProvider {
 
         var result: [Quote] = []
         for id in metricIDs {
-            let spec = MetricCatalog.spec(id)
             let value = Self.baseValue(for: id)
             let change = Self.baseChange(for: id)          // 已带符号
             let prev = value - change

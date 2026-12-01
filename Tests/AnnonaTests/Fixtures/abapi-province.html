@@ -1,0 +1,37 @@
+<div class="page-header">
+    <h1 class="page-title">北京今日油价</h1>
+    <p class="update-time">更新时间：2026-12-01 08:00:06</p>
+    <p class="page-desc">查询北京最新油价，包含92号、95号、98号汽油和0号柴油价格。</p>
+</div>
+
+<div class="price-cards">
+    <div class="price-card">
+        <div class="price-card-label">92号汽油</div>
+        <div class="price-card-value">8.02</div>
+        <div class="price-card-unit">元/升</div>
+    </div>
+    <div class="price-card">
+        <div class="price-card-label">95号汽油</div>
+        <div class="price-card-value">8.54</div>
+        <div class="price-card-unit">元/升</div>
+    </div>
+    <div class="price-card">
+        <div class="price-card-label">98号汽油</div>
+        <div class="price-card-value">10.04</div>
+        <div class="price-card-unit">元/升</div>
+    </div>
+    <div class="price-card">
+        <div class="price-card-label">0号柴油</div>
+        <div class="price-card-value">7.74</div>
+        <div class="price-card-unit">元/升</div>
+    </div>
+</div>
+
+<!-- 历史调价表是 JS 渲染（chartData），静态 HTML 只有骨架——不能用于历史曲线 -->
+<div class="history-section">
+    <table><tbody id="historyTbody"></tbody></table>
+    <script>
+        var chartData = { dates: [], p92: [], p95: [], p98: [], p0: [] };
+        historyTbody.innerHTML = renderPriceCell(item.p92, item.c92);
+    </script>
+</div>

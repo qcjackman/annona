@@ -35,11 +35,14 @@ enum FuelCalendar {
         let date: Date
         let weekday: String        // 周五 / 周六
         let result: String         // 未公布 / 不作调整 / 汽油每吨下跌440元,...
+        /// 来源标记：nil = 主源（搜油价），非 nil = 备源显示名。
+        /// 用于在详情页诚实标注数据实际来自哪家，不冒用主源署名。
+        var sourceOverride: String? = nil
         var isPending: Bool { result.contains("未公布") }
         var id: Date { date }
     }
 
-    /// 抓取并解析调价日历
+    /// 抓取并解析调价日历（主源）。
     static func fetchEntries() async throws -> [Entry] {
         let html = try await HTTP.text(endpoint, timeout: 20)
         let entries = parse(html)
@@ -47,6 +50,55 @@ enum FuelCalendar {
             throw HTTP.Failure(url: endpoint, status: nil, reason: "调价日历解析为空")
         }
         return entries
+    }
+
+    /// 双源抓取：主源失败或结果不完整时，用备源尽力补全。
+    ///
+    /// 两个备源分工不同（实测见 docs/数据源实测.md）：
+    /// - **ttyjw** 有历史与幅度，但没有「下次调价」；
+    /// - **小熊油耗** 有上次/下次日期与倒计时，但没有幅度。
+    /// 合并后与主源同构；任一备源单活也能尽力补一部分，缺的部分留空、不编造。
+    static func fetchEntriesWithFallback() async throws -> [Entry] {
+        var entries: [Entry] = []
+        var lastError: Error?
+
+        // 诊断开关：ANNONA_CALENDAR_FALLBACK_ONLY=1 时跳过主源，验证备源是否完整。
+        let skipPrimary = ProcessInfo.processInfo.environment["ANNONA_CALENDAR_FALLBACK_ONLY"] == "1"
+        if !skipPrimary {
+            do {
+                entries = try await fetchEntries()
+            } catch {
+                lastError = error
+            }
+        }
+
+        // 主源完整（既有已公布也有未公布）就直接用，省两次请求。
+        let hasPublished = entries.contains { !$0.isPending }
+        let hasPending = entries.contains { $0.isPending }
+        guard !(hasPublished && hasPending) else { return entries }
+
+        // 备源 A：ttyjw —— 历史 + 幅度
+        if !hasPublished, let hist = try? await fetchTtyjwEntries(), !hist.isEmpty {
+            entries = merge(entries, with: hist)
+        }
+        // 备源 B：小熊 —— 下次日期
+        if !entries.contains(where: { $0.isPending }),
+           let next = try? await fetchXiongNextEntry() {
+            entries = merge(entries, with: [next])
+        }
+
+        if entries.isEmpty {
+            throw lastError ?? HTTP.Failure(url: endpoint, status: nil, reason: "调价日历主备源均不可用")
+        }
+        return entries
+    }
+
+    /// 按日期合并，主源已有的日期优先（不覆盖主源结果）。
+    static func merge(_ base: [Entry], with extra: [Entry]) -> [Entry] {
+        var map: [Date: Entry] = [:]
+        for e in base { map[e.date] = e }
+        for e in extra where map[e.date] == nil { map[e.date] = e }
+        return map.values.sorted { $0.date > $1.date }
     }
 
     /// 由日历算出「倒计时 + 上次结果」这一条指标
@@ -85,9 +137,16 @@ enum FuelCalendar {
         }
         let note = parts.isEmpty ? nil : parts.joined(separator: " · ")
 
+        // 来源标记：取「上次调价」条目的来源（最有代表性）；若无上次记录则取任意条目的。
+        // 这样只用备源时，详情页会诚实显示「天天油价网 · ttyjw.com（备用源）」。
+        let source = last?.sourceOverride
+            ?? next?.sourceOverride
+            ?? entries.first?.sourceOverride
+
         guard let daysLeft else {
             var q = Quote.unavailable(.fuelEvent)
             q.note = note
+            q.sourceOverride = source
             return q
         }
 
@@ -98,7 +157,8 @@ enum FuelCalendar {
                      timestamp: today,
                      fetchedAt: now,
                      state: .live,
-                     note: note)
+                     note: note,
+                     sourceOverride: source)
     }
 
     /// 已发生的调价记录，新 → 旧
@@ -164,5 +224,138 @@ enum FuelCalendar {
         f.dateFormat = "MM-dd"
         f.timeZone = TimeZone(identifier: "Asia/Shanghai")
         return f.string(from: date)
+    }
+
+    // MARK: - 备源 A：ttyjw.com（历史 + 幅度）
+
+    static let ttyjwEndpoint = "https://www.ttyjw.com/tiaozheng/"
+
+    /// 解析 ttyjw 的历史调价表。表格列：
+    /// `排名 | 调整日期 | 汽油价格 | 汽油涨跌 | 柴油价格 | 柴油涨跌`
+    /// 涨跌形如 `-440`（负）或 `+ 345`（正，符号与数字间有空格）。
+    /// 转成与主源同构的 `result` 文案（"汽油每吨下跌440元,柴油每吨下跌425元"），
+    /// 这样 shortResult / history 都能直接复用，不必为备源写第二套渲染。
+    static func fetchTtyjwEntries() async throws -> [Entry] {
+        let html = try await HTTP.text(ttyjwEndpoint, timeout: 20)
+        let entries = parseTtyjw(html)
+        guard !entries.isEmpty else {
+            throw HTTP.Failure(url: ttyjwEndpoint, status: nil, reason: "ttyjw 调价历史解析为空")
+        }
+        return entries
+    }
+
+    static func parseTtyjw(_ html: String) -> [Entry] {
+        guard let rowRegex = try? NSRegularExpression(pattern: #"<tr>(.*?)</tr>"#,
+                                                      options: [.dotMatchesLineSeparators]) else { return [] }
+        let ns = html as NSString
+        let f = dateFormatter()
+        var out: [Entry] = []
+
+        for m in rowRegex.matches(in: html, range: NSRange(location: 0, length: ns.length)) {
+            let row = ns.substring(with: m.range(at: 1))
+            guard let dateStr = firstGroup(row, pattern: #"(\d{4}-\d{2}-\d{2})"#),
+                  let date = f.date(from: dateStr) else { continue }
+            // 单元格：[0]排名 [1]日期 [2]汽油价 [3]汽油涨跌 [4]柴油价 [5]柴油涨跌
+            let cells = allGroups(row, pattern: #"<td[^>]*>(.*?)</td>"#)
+            guard cells.count >= 6,
+                  let gas = changeValue(cells[3]),
+                  let diesel = changeValue(cells[5]) else { continue }
+
+            out.append(Entry(date: date,
+                             weekday: weekdayName(date),
+                             result: Self.resultText(gas: gas, diesel: diesel),
+                             sourceOverride: "天天油价网 · ttyjw.com（备用源）"))
+        }
+        return out
+    }
+
+    /// 涨跌值 → 主源同构文案。0 视为搁浅。
+    static func resultText(gas: Int, diesel: Int) -> String {
+        if gas == 0 && diesel == 0 { return "不作调整" }
+        func part(_ name: String, _ v: Int) -> String {
+            v == 0 ? "\(name)每吨不作调整"
+                   : "\(name)每吨\(v > 0 ? "上涨" : "下跌")\(abs(v))元"
+        }
+        return "\(part("汽油", gas)),\(part("柴油", diesel))"
+    }
+
+    /// 从涨跌单元格里取出带符号整数：`-440 (-4.77%)` → -440，`+ 345 (+3.35%)` → 345，
+    /// 搁浅行 `0 (0%)` → 0（无符号即正/零）。
+    static func changeValue(_ cell: String) -> Int? {
+        // 去掉括号里的百分比，避免把 -4.77 当成主体
+        let withoutPct = cell.replacingOccurrences(of: #"\([^)]*\)"#, with: "", options: .regularExpression)
+        // 符号可选（搁浅时是纯 0），数字必须有
+        guard let regex = try? NSRegularExpression(pattern: #"([+-])?\s*(\d+)"#) else { return nil }
+        let ns = withoutPct as NSString
+        guard let match = regex.firstMatch(in: withoutPct, range: NSRange(location: 0, length: ns.length)),
+              match.numberOfRanges >= 3 else { return nil }
+        let signRange = match.range(at: 1)
+        let sign = signRange.location == NSNotFound ? "+" : ns.substring(with: signRange)
+        let num = ns.substring(with: match.range(at: 2))
+        guard let value = Int(num) else { return nil }
+        return sign == "-" ? -value : value
+    }
+
+    // MARK: - 备源 B：小熊油耗（下次日期）
+
+    static let xiongEndpoint = "https://www.xiaoxiongyouhao.com/fprice/"
+
+    /// 解析小熊油耗的「下次调价：MM-DD」提示，造一个 pending 条目。
+    /// 它只给日期不给幅度，所以 result 固定为「未公布」（与主源一致）。
+    static func fetchXiongNextEntry() async throws -> Entry? {
+        let html = try await HTTP.text(xiongEndpoint, timeout: 20)
+        return parseXiongNext(html)
+    }
+
+    static func parseXiongNext(_ html: String) -> Entry? {
+        guard let mmdd = firstGroup(html, pattern: #"下次调价：<b>(\d{1,2}-\d{1,2})</b>"#) else { return nil }
+        // 页面只给 MM-DD，需补年份。用 yyyy-MM-dd 解析（不是 MM-dd），否则拼上年的字符串解析失败。
+        let f = dateFormatter()          // dateFormat = yyyy-MM-dd
+        let now = Date()
+        let tz = TimeZone(identifier: "Asia/Shanghai")!
+        let year = Calendar.current.dateComponents(in: tz, from: now).year ?? 2026
+        guard let monthDay = f.date(from: "\(year)-\(mmdd)") else { return nil }
+        var date = monthDay
+        // 若解析出的日期早于今天 30 天以上，说明是明年的时间
+        if date.timeIntervalSince(now) < -30 * 24 * 3600 {
+            if let nextYear = f.date(from: "\(year + 1)-\(mmdd)") { date = nextYear }
+        }
+        return Entry(date: Calendar.current.startOfDay(for: date),
+                     weekday: weekdayName(date),
+                     result: "未公布",
+                     sourceOverride: "小熊油耗 · xiaoxiongyouhao.com（备用源）")
+    }
+
+    // MARK: - 工具
+
+    private static func dateFormatter() -> DateFormatter {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = TimeZone(identifier: "Asia/Shanghai")
+        return f
+    }
+
+    static func weekdayName(_ date: Date) -> String {
+        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+        let idx = Calendar(identifier: .gregorian).component(.weekday, from: date) - 1
+        return names[max(0, min(6, idx))]
+    }
+
+    private static func firstGroup(_ text: String, pattern: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern,
+                                                   options: [.dotMatchesLineSeparators]) else { return nil }
+        let ns = text as NSString
+        guard let m = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+              m.numberOfRanges >= 2 else { return nil }
+        return ns.substring(with: m.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func allGroups(_ text: String, pattern: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern,
+                                                   options: [.dotMatchesLineSeparators]) else { return [] }
+        let ns = text as NSString
+        return regex.matches(in: text, range: NSRange(location: 0, length: ns.length)).map {
+            ns.substring(with: $0.range(at: 1))
+        }
     }
 }

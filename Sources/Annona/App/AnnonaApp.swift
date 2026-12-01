@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import ServiceManagement
-import ServiceManagement
 
 // MARK: - App
 
@@ -16,7 +15,7 @@ struct AnnonaApp: App {
         // 不用 `MenuBarExtra`：它的窗口高度在首次显示后就定死，
         // 面板内容变化（展开省份浮层、进入详情页）时窗口不会跟着变，
         // 结果是底部空白或被迫滚动。
-        // 设置窗口由 SettingsWindowController 自己建（原因见那个文件）。
+        // 设置页也在这个 popover 内切换（见 PanelRoot），不再另开 NSWindow。
         // 这里保留一个空 Settings scene：SwiftUI App 至少要有一个 Scene。
         Settings {
             EmptyView()
@@ -30,7 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // CLI 探针：Annona --probe，跑完即退出
-        if CommandLine.arguments.contains("--probe") {
+        // --probe-fallback 只跑备源，用于验证主源挂掉时的补位能力
+        if CommandLine.arguments.contains("--probe")
+            || CommandLine.arguments.contains("--probe-fallback")
+            || CommandLine.arguments.contains("--probe-calendar") {
             Task { await Probe.run() }
             return
         }
@@ -64,32 +66,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        // 自检：读取开机启动状态（不修改系统设置）
-        if CommandLine.arguments.contains("--test-login") {
-            Task { @MainActor in
-                let launcher = LaunchAtLogin.shared
-                print("开机启动：enabled=\(launcher.isEnabled) status=\(SMAppService.mainApp.status.rawValue)")
-                if let msg = launcher.message { print("提示：\(msg)") }
-
-                if CommandLine.arguments.contains("--do-register") {
-                    do {
-                        try SMAppService.mainApp.register()
-                        print("register() 成功，随后状态：\(SMAppService.mainApp.status.rawValue)")
-                    } catch {
-                        print("register() 失败：\(error.localizedDescription)")
-                    }
-                    do {
-                        try SMAppService.mainApp.unregister()
-                        print("unregister() 完成，恢复状态：\(SMAppService.mainApp.status.rawValue)")
-                    } catch {
-                        print("unregister() 失败：\(error.localizedDescription)")
-                    }
-                }
-                exit(0)
-            }
-            return
-        }
-
         // 自检：读取开机启动状态（不修改系统设置）
         if CommandLine.arguments.contains("--test-login") {
             Task { @MainActor in
@@ -197,15 +173,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let v = q.value.map { String(format: "%.\(spec.decimals)f", $0) } ?? "nil"
                     let note = q.note.map { "\tnote=\($0)" } ?? ""
                     let series = q.series.isEmpty ? "" : "\tseries=\(q.series.count)(\(q.seriesLabel ?? "-"))"
-                    print("  \(spec.displayName)\t\(v)\tmock=\(q.isMock)\t\(spec.sourceName)\(note)\(series)")
+                    let source = q.sourceOverride ?? spec.sourceName
+                    let dataDate = QuoteFormatter.dataTimeLabel(q)
+                    print("  \(spec.displayName)\t\(v)\tmock=\(q.isMock)\t\(source)\t\(dataDate)\(note)\(series)")
                 }
-                print("--- 油价涨跌（基线比对结果）---")
+                print("--- 油价涨跌（数据源直接给出）---")
                 for id in [MetricID.fuel92, .fuel95, .fuel98, .diesel0] {
                     let q = AppState.shared.quote(id)
                     let spec = MetricCatalog.spec(id)
                     let v = q.value.map { String(format: "%.2f", $0) } ?? "nil"
                     let d = q.change.map { String(format: "%+.2f", $0) } ?? "nil"
-                    print("  \(spec.displayName)\t\(v)\tΔ\(d)\t\(q.state.rawValue)\t\(spec.sourceName)")
+                    print("  \(spec.displayName)\t\(v)\tΔ\(d)\t\(q.state.rawValue)\t\(q.sourceOverride ?? spec.sourceName)")
                 }
                 exit(0)
             }
@@ -219,6 +197,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 每天最多一次的更新检查（开关在「关于」里）
         Task { await UpdateChecker.shared.autoCheckIfNeeded() }
+
+        // 同步通知授权状态（用户可能在系统设置里改过）
+        Task { await NotificationManager.shared.refreshAuthorizationStatus() }
 
         // 关键：启动就拉一次数据并开始轮播。
         // 否则菜单栏要等用户第一次点开面板才有内容（会先显示一个空占位）。

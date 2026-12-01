@@ -96,6 +96,9 @@ struct Quote: Identifiable, Codable, Hashable, Sendable {
     var isMock: Bool = false
     /// 附带说明（如调价窗口的「下次 12-11 · 上次 ↓440 元/吨」），详情页显示
     var note: String? = nil
+    /// 当数据来自备选源时，覆盖 MetricSpec 里的静态来源名——
+    /// 用户有权知道看到的是哪家的数，不能让备源数据冒用主源署名。
+    var sourceOverride: String? = nil
 
     static func unavailable(_ id: MetricID) -> Quote {
         Quote(id: id, value: nil, change: nil, changePct: nil,

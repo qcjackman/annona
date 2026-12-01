@@ -7,17 +7,24 @@ on:
 
 jobs:
   probe:
-    runs-on: macos-14
+    # Package.swift 声明 platforms: [.macOS(.v15)]、swift-tools-version 6.0，
+    # macos-14 runner 的 SDK 编不了，必须用 macos-15。
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: 编译
         run: swift build -c release --disable-sandbox
-      - name: 跑探针
+      - name: 单元测试（解析契约）
+        run: swift test --disable-sandbox
+      - name: 跑探针（价格双源 + 调价日历双源）
         id: probe
         run: |
           set +e
+          # 关键：管道默认只返回最后一个命令（tee）的退出码，探针失败会被吞掉。
+          # 开 pipefail 后 $? 才是探针的真实退出码，健康检查才不会变成摆设。
+          set -o pipefail
           BIN="$(swift build -c release --disable-sandbox --show-bin-path)/Annona"
-          "$BIN" --probe | tee probe.log
+          { "$BIN" --probe; echo "--- 调价日历 ---"; "$BIN" --probe-calendar; } 2>&1 | tee probe.log
           echo "code=$?" >> $GITHUB_OUTPUT
       - name: 失败则开 issue
         if: steps.probe.outputs.code != '0'

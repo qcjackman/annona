@@ -61,10 +61,23 @@ final class AppState: ObservableObject {
         didSet { defaults.set(fuelConsumption, forKey: "fuelConsumption") }
     }
 
-    @Published var visibleMetricIDs: [MetricID] = MetricCatalog.defaultVisible
-        /// 菜单栏轮播项。收敛后只有油价可看，默认只 pin 92#——
-    /// 大多数人加的就是 92#，让它常驻比轮播四个标号更有用
-    @Published var pinnedIDs: [MetricID] = [.fuel92]
+    /// 面板显示的指标。持久化，避免用户每次重开都要重选。
+    @Published var visibleMetricIDs: [MetricID] = MetricCatalog.defaultVisible {
+        didSet { saveConfig() }
+    }
+    /// 菜单栏轮播项。收敛后默认只 pin 92#——大多数人加的就是 92#，
+    /// 让它常驻比轮播四个标号更有用。可在设置页增减，最多 3 项。
+    @Published var pinnedIDs: [MetricID] = [.fuel92] {
+        didSet {
+            // 至少留一个 pin（否则菜单栏空白），最多 3 个（导航栏宽度有限）。
+            if pinnedIDs.isEmpty { pinnedIDs = [.fuel92] }
+            if pinnedIDs.count > 3 { pinnedIDs = Array(pinnedIDs.prefix(3)) }
+            rotationIndex = rotationIndex % max(pinnedIDs.count, 1)
+            saveConfig()
+            // 配置变了要立刻生效：startRotation 自身会先 cancel 旧任务，可安全重入。
+            startRotation()
+        }
+    }
 
     // MARK: 导航
     @Published var selectedMetric: MetricID?
@@ -72,7 +85,12 @@ final class AppState: ObservableObject {
     // MARK: 轮播
     @Published private(set) var rotationIndex: Int = 0
     @Published var rotationPaused: Bool = false
-    @Published var rotationInterval: TimeInterval = 4
+    @Published var rotationInterval: TimeInterval = 4 {
+        didSet {
+            saveConfig()
+            startRotation()   // 改间隔后立刻按新间隔轮播
+        }
+    }
 
     private var rotationTask: Task<Void, Never>?
     /// 显式绑定 bundle id 对应的域。
@@ -95,7 +113,38 @@ final class AppState: ObservableObject {
             // 内存是「上海」、缓存却是别的省的价格，两者对不上。
             defaults.set(province, forKey: "province")
         }
+        loadConfig()
         loadCache()
+    }
+
+    // MARK: - 配置持久化（visibleMetricIDs / pinnedIDs / 轮播间隔）
+
+    private let visibleKey = "visibleMetricIDs"
+    private let pinnedKey = "pinnedIDs"
+    private let rotationKey = "rotationInterval"
+
+    /// 从磁盘恢复配置。健壮性：过滤未知 ID（可能来自降级版本写的旧配置），
+    /// 空数组视为用户主动清空，予以保留；键不存在时用默认值。
+    private func loadConfig() {
+        if let raw = defaults.array(forKey: visibleKey) as? [String] {
+            let ids = raw.compactMap { MetricID(rawValue: $0) }
+            visibleMetricIDs = ids
+        }
+        if let raw = defaults.array(forKey: pinnedKey) as? [String] {
+            let ids = raw.compactMap { MetricID(rawValue: $0) }
+            // 至少保留一个 pin，否则菜单栏是空的
+            pinnedIDs = ids.isEmpty ? [.fuel92] : Array(ids.prefix(3))
+        }
+        if let interval = defaults.object(forKey: rotationKey) as? Double, interval > 0 {
+            rotationInterval = interval
+        }
+    }
+
+    /// 写回配置。由三个 @Published 属性的 didSet 触发。
+    private func saveConfig() {
+        defaults.set(visibleMetricIDs.map(\.rawValue), forKey: visibleKey)
+        defaults.set(pinnedIDs.map(\.rawValue), forKey: pinnedKey)
+        defaults.set(rotationInterval, forKey: rotationKey)
     }
 
     // MARK: - 本地缓存（stale-while-revalidate）
@@ -114,7 +163,21 @@ final class AppState: ObservableObject {
         guard let data = defaults.data(forKey: cacheKey),
               let list = try? JSONDecoder().decode([Quote].self, from: data),
               !list.isEmpty else { return }
-        quotes = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+
+        // 缓存取出后必须按 TTL 重算状态。
+        // 直接沿用缓存里的 .live 会让断网用户看到「过期数据却标记为正常」——
+        // 规范 §1 要求超过 TTL 且刷新未成功时应降级为 .stale（secondary 色 + 数据日期）。
+        let now = Date()
+        var restored: [MetricID: Quote] = [:]
+        for var quote in list {
+            let spec = MetricCatalog.spec(quote.id)
+            if quote.state != .unavailable,
+               now.timeIntervalSince(quote.fetchedAt) > spec.ttl {
+                quote.state = .stale
+            }
+            restored[quote.id] = quote
+        }
+        quotes = restored
         lastRefresh = list.map(\.fetchedAt).max()
     }
 
@@ -132,13 +195,29 @@ final class AppState: ObservableObject {
 
     // MARK: - Provider 装配
 
-    private func providers() -> [QuoteProvider] {
+    /// 主源在前，备源在后（refresh 里按此优先级合并：主源有效值优先，备源只补缺）。
+    /// 调价日历不走 provider 机制——它要同时产出 Quote 和历史列表，
+    /// 单独在 refresh 里处理（见 refreshFuelCalendar）。
+    /// 带来源身份的 provider：isBackup 明确标记是不是备源，
+    /// 不依赖数组下标——诊断模式只有备源时下标是 0，但身份仍是备源。
+    private struct ProviderEntry {
+        let provider: QuoteProvider
+        let isBackup: Bool
+    }
+
+    private func providers() -> [ProviderEntry] {
         guard useLiveData else {
-            return [MockProvider(metricIDs: MetricID.allCases)]
+            return [ProviderEntry(provider: MockProvider(metricIDs: MetricID.allCases), isBackup: false)]
         }
-        // 调价日历不走 provider 机制——它要同时产出 Quote 和历史列表，
-        // 单独在 refresh 里处理（见 refreshFuelCalendar）
-        return [SoyoujiaOilProvider()]
+        // 诊断开关：ANNONA_FALLBACK_ONLY=1 时只走备源，用于验证主源故障时的补位能力。
+        // 正常分发不需要设置，与 build-app.sh 的 ANNONA_SWIFT_FLAGS 风格一致。
+        if ProcessInfo.processInfo.environment["ANNONA_FALLBACK_ONLY"] == "1" {
+            return [ProviderEntry(provider: AbapiOilProvider(), isBackup: true)]
+        }
+        return [
+            ProviderEntry(provider: SoyoujiaOilProvider(), isBackup: false),
+            ProviderEntry(provider: AbapiOilProvider(), isBackup: true)
+        ]
     }
 
     // MARK: - 刷新
@@ -152,93 +231,116 @@ final class AppState: ObservableObject {
         let context = FetchContext(province: province, now: .now)
         let list = providers()
 
-        var fetched: [Quote] = []
-        var failures: [String] = []
-
-        await withTaskGroup(of: Result<[Quote], Error>.self) { group in
-            for provider in list {
-                group.addTask {
-                    do { return .success(try await provider.fetch(context: context)) }
-                    catch { return .failure(error) }
-                }
-            }
-            for await result in group {
-                switch result {
-                case .success(let quotes): fetched.append(contentsOf: quotes)
-                case .failure(let error):  failures.append(error.localizedDescription)
-                }
-            }
+        // 每条结果带上明确的「是否备源」身份（不依赖下标，诊断模式只有备源时也能正确标记）。
+        // 合并时主源在前、备源在后，保证主源有效值永远优先。
+        struct FetchOutcome: Sendable {
+            let isBackup: Bool
+            let result: Result<[Quote], Error>
         }
-
-        var merged = force ? [:] : quotes
-        for quote in fetched {
-            let spec = MetricCatalog.spec(quote.id)
-            if !force,
-               let existing = merged[quote.id],
-               existing.state != .unavailable,      // 失败结果不算缓存，必须重试
-               context.now.timeIntervalSince(existing.fetchedAt) < spec.ttl {
-                continue                      // 未过期，保留
+        var outcomes: [FetchOutcome] = []
+        await withTaskGroup(of: FetchOutcome.self) { group in
+            for entry in list {
+                group.addTask {
+                    let result: Result<[Quote], Error>
+                    do { result = .success(try await entry.provider.fetch(context: context)) }
+                    catch { result = .failure(error) }
+                    return FetchOutcome(isBackup: entry.isBackup, result: result)
+                }
             }
-            merged[quote.id] = quote
+            for await outcome in group { outcomes.append(outcome) }
+        }
+        // 主源先处理，备源后处理（只在主源没给到时才补位）
+        outcomes.sort { !$0.isBackup && $1.isBackup }
+
+        var failures: [String] = []
+        var fallbackIDs: Set<MetricID> = []
+        var primaryFailed = false
+        /// 主源本轮实际给出的有效标号。备源只补这个集合之外的，绝不覆盖主源结果。
+        var primaryProvidedIDs: Set<MetricID> = []
+
+        // 单源守卫 + 双源优先级：以现有数据为基线，只让「取到且有效」的新结果覆盖。
+        // ① 即使 force 刷新也不清空基线——网络抖动不该抹掉上一轮的好数据；
+        // ② 解析异常吐出的 value=nil 占位 Quote 绝不覆盖缓存里的有效值；
+        // ③ 备源只补主源没给到的标号，不覆盖主源的有效值。
+        var merged = quotes
+        var freshIDs: Set<MetricID> = []
+        for outcome in outcomes {
+            switch outcome.result {
+            case .failure(let error):
+                failures.append(error.localizedDescription)
+                if !outcome.isBackup { primaryFailed = true }
+            case .success(let batch):
+                for quote in batch where quote.value != nil && quote.state != .unavailable {
+                    if !outcome.isBackup {
+                        primaryProvidedIDs.insert(quote.id)   // 主源给了，记下来
+                    } else if primaryProvidedIDs.contains(quote.id) {
+                        continue                              // 备源不覆盖主源有效值
+                    }
+                    let spec = MetricCatalog.spec(quote.id)
+                    if !force,
+                       let existing = merged[quote.id],
+                       existing.state != .unavailable,
+                       context.now.timeIntervalSince(existing.fetchedAt) < spec.ttl {
+                        continue                      // 未过期，保留
+                    }
+                    if outcome.isBackup {
+                        // 备源无涨跌字段、无静态历史，且「更新时间」不是数据生效日——
+                        // 这些口径差异在状态里明示，稍后 timestamp 由调价日历修正。
+                        fallbackIDs.insert(quote.id)
+                    }
+                    merged[quote.id] = quote
+                    freshIDs.insert(quote.id)
+                }
+            }
         }
 
         // 失败且无缓存 → unavailable（保留行，不隐藏）
-        for provider in list {
-            for id in provider.metricIDs where merged[id] == nil {
+        for entry in list {
+            for id in entry.provider.metricIDs where merged[id] == nil {
                 merged[id] = .unavailable(id)
             }
         }
 
-        merged = applyFuelBaseline(merged, force: force)
+        // 有缓存但本轮没取到有效新值 → 标 stale
+        for id in MetricID.allCases where !freshIDs.contains(id) {
+            guard var q = merged[id], q.value != nil, q.state != .unavailable else { continue }
+            q.state = .stale
+            merged[id] = q
+        }
 
         quotes = merged
         lastRefresh = context.now
-        lastFailure = failures.isEmpty ? nil : "部分数据源不可用（\(failures.count) 个）"
         await refreshNationRank()
         await refreshFuelCalendar()
-        saveCache()
-    }
 
-    /// 油价涨跌额来自本地基线比对
-    ///
-    /// 汽车之家只给当前价，不给上一期价格。「本次调价幅度」只能靠我们自己记：
-    /// - 有基线且价格变了 → change = 当前 − 基线（这就是本次调价幅度）
-    /// - 有基线且价格没变 → change = 0，界面显示「持平」（一个周期内不变是常态）
-    /// - 没有基线（首次运行）→ change = nil，界面显示「—」，第二次调价起才有值
-    private func applyFuelBaseline(_ input: [MetricID: Quote], force: Bool) -> [MetricID: Quote] {
-        var out = input
-        guard useLiveData else { return out }
-        var store = defaults.dictionary(forKey: "fuelBaseline") as? [String: Double] ?? [:]
-        var dirty = false
-
-        for id in [MetricID.fuel92, .fuel95, .fuel98, .diesel0] {
-            guard var quote = out[id], let value = quote.value else { continue }
-            // 数据源已直接给出调价幅度（搜油价的「↓0.35」），无需再猜，直接采信。
-            if quote.change != nil { continue }
-            let key = "\(province)|\(id.rawValue)"
-
-            if let baseline = store[key] {
-                let delta = value - baseline
-                quote.change = abs(delta) < 0.005 ? 0 : delta
-                quote.changePct = baseline == 0 ? 0 : delta / baseline * 100
-                quote.state = abs(delta) < 0.005 ? .nochange : .live
-                if abs(delta) >= 0.005 {
-                    store[key] = value      // 价格已生效，基线前移
-                    dirty = true
-                }
-            } else {
-                store[key] = value          // 首次：只记基线，不编造涨跌
-                quote.change = nil
-                quote.changePct = nil
-                quote.state = .live
-                dirty = true
+        // 备源的「更新时间」是每日刷新时刻（如 12-01），不是价格生效日（调价日 11-27）。
+        // 用调价日历里最近已公布日修正，避免「抓取时间冒充数据时间」。
+        if !fallbackIDs.isEmpty {
+            let effective = fuelHistory.first.map { entry in
+                Calendar(identifier: .gregorian).startOfDay(for: entry.date)
             }
-            out[id] = quote
+            for id in fallbackIDs {
+                guard var q = quotes[id] else { continue }
+                if let effective { q.timestamp = effective }
+                quotes[id] = q
+            }
         }
+        // 保存缓存（修正过 timestamp 后的结果）
+        saveCache()
 
-        if dirty { defaults.set(store, forKey: "fuelBaseline") }
-        return out
+        // 状态提示：主源挂了但备源补上，用户应当知情（数据来自备用源）
+        if primaryFailed && !fallbackIDs.isEmpty {
+            lastFailure = "主源不可用，已切换备用源（\(fallbackIDs.count) 项）"
+        } else if !failures.isEmpty {
+            lastFailure = "部分数据源不可用（\(failures.count) 个）"
+        } else {
+            lastFailure = nil
+        }
     }
+
+    // 注：原 applyFuelBaseline 已删除。主源搜油价直接给出带符号的调价幅度
+    // （见 OilProvider.parseCards 的 change 字段，持平时为 0），不再需要本地基线推算。
+    // 保留旧逻辑只会在 `if quote.change != nil { continue }` 上空转，属死代码。
 
     func quote(_ id: MetricID) -> Quote {
         quotes[id] ?? .unavailable(id)
@@ -270,9 +372,12 @@ final class AppState: ObservableObject {
     private func refreshFuelCalendar() async {
         guard useLiveData else { return }
         do {
-            let entries = try await FuelCalendar.fetchEntries()
+            // 双源：主源失败或结果不完整时，用 ttyjw（历史/幅度）+ 小熊（下次日期）补全
+            let entries = try await FuelCalendar.fetchEntriesWithFallback()
             quotes[.fuelEvent] = FuelCalendar.makeQuote(entries, now: .now)
             fuelHistory = FuelCalendar.history(entries, now: .now)
+            // 调价日提醒（用户开启时才会真正发通知，内部有授权与去重判断）
+            await NotificationManager.shared.checkAndNotify(entries: entries)
         } catch {
             if quotes[.fuelEvent] == nil {
                 quotes[.fuelEvent] = .unavailable(.fuelEvent)

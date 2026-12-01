@@ -289,7 +289,10 @@ struct DetailView: View {
     /// 这是「只做油价」之后才值得做的事——金价加不了"加满一箱多少钱"。
     @ViewBuilder
     private var costBlock: some View {
-        if metricID.isGrade, let price = quote.value {
+        // 双重防御：即使磁盘里有历史遗留的非法参数（0 / 负数），也不渲染测算，
+        // 避免显示 ¥0.00 或负价格。正常路径下设置页已 clamp。
+        if metricID.isGrade, let price = quote.value,
+           state.tankCapacity > 0, state.fuelConsumption > 0 {
             let tank = state.tankCapacity
             let consumption = state.fuelConsumption
 
@@ -374,10 +377,12 @@ struct DetailView: View {
 
     /// 日粒度数据给出「数据 11-27」，时粒度只给抓取时刻，避免「刚刚 · 抓取 13:12」这种重复
     private var sourceLine: String {
+        // 备源数据不能冒用主源署名——用户有权知道看到的是哪家的数
+        let name = quote.sourceOverride ?? spec.sourceName
         if QuoteFormatter.isDateGranular(quote) {
-            return "来源 \(spec.sourceName) · \(QuoteFormatter.dataTimeLabel(quote)) · 抓取 \(QuoteFormatter.clock(quote.fetchedAt))"
+            return "来源 \(name) · \(QuoteFormatter.dataTimeLabel(quote)) · 抓取 \(QuoteFormatter.clock(quote.fetchedAt))"
         }
-        return "来源 \(spec.sourceName) · 抓取 \(QuoteFormatter.clock(quote.fetchedAt))"
+        return "来源 \(name) · 抓取 \(QuoteFormatter.clock(quote.fetchedAt))"
     }
 
     private var sourceBlock: some View {

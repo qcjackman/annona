@@ -27,6 +27,8 @@
 - 面板高度随内容自适应（自建 `NSStatusItem + NSPopover`，不用 `MenuBarExtra`——它的窗口高度首次显示后就定死）
 - **31 个省级行政区**，按七大地理分区选择（不再只有北上广几个）
 - **四个标号**：92# / 95# / 98# / 0# 柴油，带涨跌
+- **可定制**：设置页可开关任意指标、选菜单栏轮播项（1–3 个）与间隔，配置持久化
+- **调价日提醒**：可选开启，调价生效当天提醒一次（需系统通知授权）
 - **调价窗口**：距下次调价还有几天、下次是哪天、上次调了多少
 - **全国横向对比**：本省 92# 在全国 31 省中排第几高、比最低/最高省差多少
 - **历史曲线**：近 7 次调价的真实价格走势（不是模拟的）
@@ -91,8 +93,19 @@ ANNONA_VERSION=0.2.0-rc1 ANNONA_BUILD=120 ./scripts/build-app.sh release
 ### 开发用命令行
 
 ```bash
+# 单元测试（解析契约：油价/日历/全国榜/格式化，含 fixture）
+swift test --disable-sandbox
+
 # 跑所有数据源并把结果打到 stdout（CI 每周自动跑，失败开 issue）
 .build/debug/Annona --probe
+# 只跑价格备源，验证主源故障时的补位能力
+.build/debug/Annona --probe-fallback
+# 打印调价日历主备源合并结果（含完整性检查）
+.build/debug/Annona --probe-calendar
+# 强制只走价格备源（诊断 App 的降级链路）
+ANNONA_FALLBACK_ONLY=1 .build/debug/Annona --dump-label
+# 强制只走调价日历备源
+ANNONA_CALENDAR_FALLBACK_ONLY=1 .build/debug/Annona --probe-calendar
 
 # 打印菜单栏文案与全部指标（含涨跌、数据日期、序列长度）
 .build/debug/Annona --dump-label
@@ -119,7 +132,8 @@ Sources/Annona/
     NationRank.swift           本省在全国的排名
     Providers.swift            QuoteProvider 协议 + MockProvider
     Provider/
-      OilProvider.swift        搜油价：省级价格卡 + 历史调价表 + 全国 31 省表
+      OilProvider.swift        搜油价：省级价格卡 + 历史调价表 + 全国 31 省表（主源）
+      AbapiOilProvider.swift   今日油价：省级价格卡（A 级备源，主源失败时补位）
       FuelCalendar.swift       搜油价：调价日历
     AppState.swift             数据聚合、刷新调度、轮播
     Probe.swift                CLI 探针
@@ -152,8 +166,18 @@ scripts/build-app.sh           打包 .app + ad-hoc 签名
 
 理由和判定清单见 [`CONTRIBUTING.md`](CONTRIBUTING.md)，实测记录见 [`docs/数据源实测.md`](docs/数据源实测.md)。
 
-当前用的两个源都在 `soyoujia.cn`（`robots.txt` 为 `Allow: /`），
+当前主源在 `soyoujia.cn`（`robots.txt` 为 `Allow: /`），
 价格与江苏省发改委 2026 年第 21 号公告逐项核对一致。
+
+**A 级备选源（价格）**：`youjia.abapi.cn`（`Allow: /`，有 sitemap），主源失败时自动补位四个标号价格。
+两者逐省核对一致（同源发改委公告）。备源无涨跌幅与静态历史，且「更新时间」是刷新时刻而非生效日——
+这些口径差异已处理：涨跌显示「—」，数据日期由调价日历推导，来源明确标注为「备用源」。
+
+**A 级备选源（调价日历）**：两个独立站点互补——
+`ttyjw.com/tiaozheng/` 提供历史调价与幅度（元/吨），`xiaoxiongyouhao.com/fprice/` 提供下次调价日期与倒计时。
+两者合并后与主源同构（`上次结果 + 下次窗口` 齐全），任一单活也能尽力补全，缺的部分留空不编造。
+
+所有备选源的实测判定与踩坑见 `docs/数据源实测.md`。
 
 **汽车之家已被移除**：它的油价页滞后一整轮调价，而 `dateTime` 字段却写当天日期——
 「日期新、价格旧」比单纯的数据陈旧更难发现。详见 `docs/数据源实测.md`。

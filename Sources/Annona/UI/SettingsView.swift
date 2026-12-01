@@ -9,6 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var updater = UpdateChecker.shared
     @ObservedObject private var launch = LaunchAtLogin.shared
+    @ObservedObject private var notifier = NotificationManager.shared
 
     @State private var showProvincePicker = false
 
@@ -19,7 +20,13 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     provinceSection
                     separator
+                    menuBarSection
+                    separator
+                    metricsSection
+                    separator
                     launchSection
+                    separator
+                    notificationSection
                     separator
                     carSection
                     separator
@@ -112,6 +119,121 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: 菜单栏（轮播 pin）
+
+    /// 选哪些指标在菜单栏轮播显示。最多 3 项（didSet 里 clamp）。
+    /// 只有 1 项时 startRotation 不启动计时器，固定显示该项——这是默认行为。
+    private var menuBarSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("菜单栏显示")
+            Text("选中多项时按间隔轮播，最多 3 项")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+                .padding(.bottom, 6)
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                ForEach(MetricID.allCases) { id in
+                    let active = state.pinnedIDs.contains(id)
+                    Button {
+                        togglePin(id)
+                    } label: {
+                        Text(Self.shortLabel(id))
+                            .font(.system(size: 11, weight: active ? .semibold : .regular))
+                            .lineLimit(1)
+                            .fixedSize()
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(active ? Tokens.bannerBG : Tokens.control)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .stroke(active ? Tokens.bannerBorder : .clear, lineWidth: 0.5)
+                            )
+                            .foregroundStyle(active ? Tokens.bannerText : Tokens.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Text("轮播间隔")
+                    .font(Tokens.Font.body)
+                    .foregroundStyle(Tokens.textPrimary)
+                Spacer(minLength: 6)
+                Picker("", selection: $state.rotationInterval) {
+                    Text("2 秒").tag(TimeInterval(2))
+                    Text("4 秒").tag(TimeInterval(4))
+                    Text("8 秒").tag(TimeInterval(8))
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 150)
+            }
+            .frame(height: 30)
+            .padding(.top, 6)
+        }
+    }
+
+    private func togglePin(_ id: MetricID) {
+        if state.pinnedIDs.contains(id) {
+            // 至少保留一个 pin
+            guard state.pinnedIDs.count > 1 else { return }
+            state.pinnedIDs.removeAll { $0 == id }
+        } else {
+            state.pinnedIDs.append(id)
+        }
+    }
+
+    private static func shortLabel(_ id: MetricID) -> String {
+        switch id {
+        case .fuel92:  return "92#"
+        case .fuel95:  return "95#"
+        case .fuel98:  return "98#"
+        case .diesel0: return "0#"
+        case .fuelEvent: return "调价"
+        }
+    }
+
+    // MARK: 显示指标
+
+    private var metricsSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("面板显示的指标")
+            ForEach(MetricID.allCases) { id in
+                HStack(spacing: 6) {
+                    Text(MetricCatalog.spec(id).displayName)
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer(minLength: 6)
+                    Toggle("", isOn: Binding(
+                        get: { state.visibleMetricIDs.contains(id) },
+                        set: { on in
+                            if on {
+                                if !state.visibleMetricIDs.contains(id) {
+                                    state.visibleMetricIDs.append(id)
+                                }
+                            } else {
+                                state.visibleMetricIDs.removeAll { $0 == id }
+                            }
+                        }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                }
+                .frame(height: 28)
+            }
+            Button("恢复默认指标") {
+                state.visibleMetricIDs = MetricCatalog.defaultVisible
+                state.pinnedIDs = [.fuel92]
+            }
+            .controlSize(.small)
+            .padding(.top, 4)
+        }
+    }
+
     // MARK: 开机启动
 
     private var launchSection: some View {
@@ -141,18 +263,48 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 开机启动
+    // MARK: 调价提醒
+
+    private var notificationSection: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("调价日提醒")
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    if notifier.isEnabled && !notifier.authorizationGranted {
+                        Text("通知被拒，去系统设置 → 通知中允许")
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.warn)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Text("调价生效当天提醒一次")
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.textTertiary)
+                    }
+                }
+                Spacer(minLength: 6)
+                Toggle("", isOn: $notifier.isEnabled)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+            .frame(minHeight: 30)
+        }
+    }
+
+    // MARK: 我的车
 
     private var carSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             sectionTitle("我的车")
 
-            numberRow("油箱容量", value: $state.tankCapacity, unit: "升")
-            numberRow("百公里油耗", value: $state.fuelConsumption, unit: "升 / 100km")
+            numberRow("油箱容量", value: clamped($state.tankCapacity, in: 1...200), unit: "升")
+            numberRow("百公里油耗", value: clamped($state.fuelConsumption, in: 1...30), unit: "升 / 100km")
 
-            // 把这些参数“用在哪”直接算给用户看。
+            // 把这些参数"用在哪"直接算给用户看。
             // 之前只在油品详情页显示，用户改了参数却不知道有没有生效。
-            Text("用于「加满一箱」「每公里油费」测算，不联网。")
+            Text("用于「加满一箱」「每公里油费」测算，不联网。油箱 1–200 升、油耗 1–30 升。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -175,6 +327,16 @@ struct SettingsView: View {
         let perKm = price * state.fuelConsumption / 100
         return String(format: "按%@ 92# %.2f 元/升：加满 ¥%.0f · 每公里 ¥%.2f",
                       state.province, price, full, perKm)
+    }
+
+    /// 数值输入范围校验。TextField 允许输入任意数字（含 0、负数、超大值），
+    /// 若不 clamp，「加满一箱」会算出 ¥0 或负数——违反边界规范 §6。
+    /// 这里在写入时钳制到合理区间，非法输入立刻回弹到边界值。
+    private func clamped(_ binding: Binding<Double>, in range: ClosedRange<Double>) -> Binding<Double> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: { binding.wrappedValue = min(max($0, range.lowerBound), range.upperBound) }
+        )
     }
 
     private func numberRow(_ label: String, value: Binding<Double>, unit: String) -> some View {

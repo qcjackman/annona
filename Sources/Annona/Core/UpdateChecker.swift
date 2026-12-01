@@ -134,14 +134,16 @@ final class UpdateChecker: ObservableObject {
     // MARK: 版本比较
 
     /// `v0.2.0` → `0.2.0`
-    static func normalize(_ tag: String) -> String {
+    /// nonisolated：纯函数，不访问实例状态，便于在任意上下文（含单元测试）调用。
+    nonisolated static func normalize(_ tag: String) -> String {
         var s = tag.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("v") || s.hasPrefix("V") { s.removeFirst() }
         return s
     }
 
     /// 逐段比较，缺的段按 0 处理（`0.2` 视作 `0.2.0`）
-    static func isNewer(_ remote: String, than local: String) -> Bool {
+    /// nonisolated：纯函数，不访问实例状态。
+    nonisolated static func isNewer(_ remote: String, than local: String) -> Bool {
         // 本地版本不是数字（从 SwiftPM 产物直接跑时是 `dev`），无法比较。
         // 早期没挡住这一条，`dev` 被解析成 [0]，结果 0.1.0 > 0 判成「有新版本」——
         // 明明跑的就是最新版，却提示升级。

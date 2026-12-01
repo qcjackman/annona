@@ -11,6 +11,12 @@ let package = Package(
         .executableTarget(
             name: "Annona",
             path: "Sources/Annona"
+        ),
+        .testTarget(
+            name: "AnnonaTests",
+            dependencies: ["Annona"],
+            path: "Tests/AnnonaTests",
+            resources: [.copy("Fixtures")]
         )
     ],
     // 保持 Swift 5 语言模式：升到 Swift 6 严格并发会牵动大量代码，
