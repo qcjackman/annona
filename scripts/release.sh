@@ -62,7 +62,7 @@ VERSION="${VERSION#v}"
 TAG="v$VERSION"
 
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-    echo "❌ 版本号格式不对：$VERSION（应形如 0.3.0，或预发版 0.3.0-rc1）"
+    echo "❌ 版本号格式不对：${VERSION}（应形如 0.3.0，或预发版 0.3.0-rc1）"
     exit 1
 fi
 
@@ -74,7 +74,7 @@ die()  { echo "❌ $*"; exit 1; }
 step "前置检查"
 
 BRANCH="$(git branch --show-current)"
-[ "$BRANCH" = "main" ] || die "当前分支是 $BRANCH，发版只允许在 main 上（先切回 main）"
+[ "$BRANCH" = "main" ] || die "当前分支是 ${BRANCH}，发版只允许在 main 上（先切回 main）"
 echo "  分支：main ✓"
 
 if [ -n "$(git status --porcelain)" ]; then
@@ -99,22 +99,22 @@ git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1 && TAG_LOCAL=1
 if "$GH" release view "$TAG" >/dev/null 2>&1; then RELEASE_EXISTS=1; fi
 
 if [ "$RELEASE_EXISTS" -eq 1 ]; then
-    die "Release $TAG 已存在（https://github.com/$(git remote get-url origin | sed -E 's#.*[:/]([^/]+/[^/.]+)(\.git)?$#\1#')/releases/tag/$TAG）。要重发请先手动删掉它"
+    die "Release $TAG 已存在（https://github.com/$(git remote get-url origin | sed -E 's#.*[:/]([^/]+/[^/.]+)(\.git)?$#\1#')/releases/tag/${TAG}）。要重发请先手动删掉它"
 fi
 
 if [ "$TAG_LOCAL" -eq 1 ]; then
     TAG_COMMIT="$(git rev-parse "$TAG^{commit}")"
     HEAD_COMMIT="$(git rev-parse HEAD)"
     if [ "$TAG_COMMIT" != "$HEAD_COMMIT" ]; then
-        die "tag $TAG 已存在，但不指向当前 HEAD（$HEAD_COMMIT）。
+        die "tag $TAG 已存在，但不指向当前 HEAD（${HEAD_COMMIT}）。
    这是危险状态：重发会让 tag 与代码不一致。请先决定：
    - 若上一版作废：git tag -d $TAG && git push origin :$TAG
    - 若只是想续发这一版：切到 $TAG 指向的 commit 再跑"
     fi
     RESUME=1
-    echo "  tag $TAG：已存在且指向 HEAD → 续跑模式（跳过建 tag）"
+    echo "  tag ${TAG}：已存在且指向 HEAD → 续跑模式（跳过建 tag）"
 else
-    echo "  tag $TAG：尚不存在 ✓"
+    echo "  tag ${TAG}：尚不存在 ✓"
 fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
@@ -178,7 +178,7 @@ DMG_VER="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$MOUN
 [ -L "$MOUNT/Applications" ] || { hdiutil detach "$MOUNT" -quiet; die "dmg 里缺 Applications 软链"; }
 hdiutil detach "$MOUNT" -quiet
 rmdir "$MOUNT" 2>/dev/null || true
-[ "$DMG_VER" = "$VERSION" ] || die "dmg 内版本是 $DMG_VER，与预期 $VERSION 不一致"
+[ "$DMG_VER" = "$VERSION" ] || die "dmg 内版本是 ${DMG_VER}，与预期 $VERSION 不一致"
 SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 echo "  版本：$DMG_VER ✓  Applications 软链 ✓"
 echo "  sha256：$SHA"
