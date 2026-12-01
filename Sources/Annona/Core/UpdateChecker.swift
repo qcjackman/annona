@@ -46,14 +46,14 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var lastCheckedAt: Date?
 
     /// 自动检查：每天最多一次。默认开启。
-    @Published var autoCheck: Bool = UserDefaults(suiteName: "com.shaun.annona")?
+    @Published var autoCheck: Bool = AppDefaults.shared
         .object(forKey: "autoCheckUpdate") as? Bool ?? true {
         didSet {
-            UserDefaults(suiteName: "com.shaun.annona")?.set(autoCheck, forKey: "autoCheckUpdate")
+            AppDefaults.shared.set(autoCheck, forKey: "autoCheckUpdate")
         }
     }
 
-    private let defaults = UserDefaults(suiteName: "com.shaun.annona") ?? .standard
+    private let defaults = AppDefaults.shared
     private let lastCheckKey = "lastUpdateCheck"
 
     private struct Release: Decodable {

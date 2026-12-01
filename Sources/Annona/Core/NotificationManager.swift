@@ -15,7 +15,7 @@ final class NotificationManager: ObservableObject {
 
     static let shared = NotificationManager()
 
-    private let defaults = UserDefaults(suiteName: "com.shaun.annona") ?? .standard
+    private let defaults = AppDefaults.shared
     private let enabledKey = "fuelChangeNotification"
     private let lastNotifiedKey = "lastNotifiedAdjustDate"
 

@@ -47,7 +47,7 @@ final class AppState: ObservableObject {
 
     /// 油箱容量（升）。默认 50——国内紧凑型车最常见的规格
     @Published var tankCapacity: Double = {
-        let saved = UserDefaults(suiteName: "com.shaun.annona")?.double(forKey: "tankCapacity") ?? 0
+        let saved = AppDefaults.shared.double(forKey: "tankCapacity")
         return saved > 0 ? saved : 50
     }() {
         didSet { defaults.set(tankCapacity, forKey: "tankCapacity") }
@@ -55,7 +55,7 @@ final class AppState: ObservableObject {
 
     /// 百公里油耗（升）。默认 7.5——1.5T 紧凑型车的典型值
     @Published var fuelConsumption: Double = {
-        let saved = UserDefaults(suiteName: "com.shaun.annona")?.double(forKey: "fuelConsumption") ?? 0
+        let saved = AppDefaults.shared.double(forKey: "fuelConsumption")
         return saved > 0 ? saved : 7.5
     }() {
         didSet { defaults.set(fuelConsumption, forKey: "fuelConsumption") }
@@ -98,7 +98,7 @@ final class AppState: ObservableObject {
     /// `UserDefaults.standard` 在 .app 里运行时等价于本 App 的域，
     /// 但直接用 `--dump-label` / `--probe` 跑裸二进制时，域会变成别的，
     /// 读不到用户设置（曾导致命令行验证一直用的是默认省「上海」，与界面不符）。
-    private let defaults = UserDefaults(suiteName: "com.shaun.annona") ?? .standard
+    private let defaults = AppDefaults.shared
 
     /// 已接入真实数据源的指标（收敛后就是全部）
     private let liveMetricIDs: Set<MetricID> = [.fuel92, .fuel95, .fuel98, .diesel0, .fuelEvent]
