@@ -61,12 +61,26 @@ open build/Annona.app
 
 ### 发版
 
-版本号**自动来自 git tag**，不用手改 `Info.plist`：
+一条命令搞定（检查 → 测试 → 打 tag → 构建 → 推送 → 建 Release）：
 
 ```bash
-git tag v0.1.0
-./scripts/build-app.sh release      # → 0.1.0 (构建号)
+./scripts/release.sh 0.3.0
 ```
+
+它会：校验分支/工作区/gh 登录/tag 冲突 → 跑单元测试 → 打 `v0.3.0` tag
+→ 构建并**挂载验证** dmg（版本号 + Applications 软链）→ 推送 main 与 tag
+→ `gh release create` 上传产物。任何一步失败就停，不会带病继续。
+
+```bash
+./scripts/release.sh 0.3.0 --dry-run          # 只检查，不改任何东西
+./scripts/release.sh 0.3.0 --notes-file n.md  # 用自定义 Release Notes
+./scripts/release.sh 0.3.0 --disable-sandbox  # 受限环境（SwiftPM 沙箱起不来）
+```
+
+> **续跑**：如果 tag 推上去了但 Release 没建成（例如 gh 未授权），
+> 只要 tag 仍指向当前 HEAD，重跑同一条命令即可，会跳过建 tag 继续发。
+
+版本号也**自动来自 git tag**，不用手改 `Info.plist`：
 
 | Info.plist 键 | 来源 |
 |---|---|
@@ -146,7 +160,8 @@ Sources/Annona/
     OverviewPanel.swift        面板、油价卡、全国对比卡
     DetailView.swift           详情页、历史曲线、成本测算、调价历史
 Resources/Info.plist           LSUIElement = true（隐藏 Dock 图标）
-scripts/build-app.sh           打包 .app + ad-hoc 签名
+scripts/build-app.sh           打包 .app + ad-hoc 签名（ANNONA_MAKE_DMG=1 出 dmg/zip）
+scripts/release.sh             一键发版：检查→测试→打tag→构建→推送→建 Release
 ```
 
 ## 文档
