@@ -76,6 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 try? await Task.sleep(for: .seconds(0.3))
                 print("设置页渲染前：fuel92=\(AppState.shared.quote(.fuel92).value.map { String(format: "%.2f", $0) } ?? "nil") tank=\(AppState.shared.tankCapacity) cons=\(AppState.shared.fuelConsumption)")
                 PanelRenderer.renderSettings(to: "/tmp/annona-settings.png")
+                PanelRenderer.renderSettingsData(to: "/tmp/annona-settings-data.png")
                 AppState.shared.showingSettings = false
 
                 // 彩票页：先拉一次真实开奖，离屏渲染时不会再触发额外请求

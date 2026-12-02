@@ -77,6 +77,14 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
+    /// 设置分类页里最长的一页，用来检查「下钻后」是否仍能一屏放下
+    static func renderSettingsData(to path: String) {
+        let view = SettingsView(page: .data)
+            .environmentObject(AppState.shared)
+            .background(Tokens.window)
+        capture(view, to: path)
+    }
+
     static func renderDetail(_ id: MetricID, to path: String) {
         let view = DetailView(metricID: id, onBack: {})
             .environmentObject(AppState.shared)

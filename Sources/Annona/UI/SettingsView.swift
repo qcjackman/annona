@@ -5,6 +5,22 @@ import AppKit
 ///
 /// 之前是独立的 480×520 `NSWindow`，比主面板（340 宽）大一圈，视觉上像两个不同的 App。
 /// 改成面板内的一页后，宽度、配色、行距都和主面板一致，切换时只有内容变、外壳不变。
+enum SettingsPage {
+    case root, data, menuBar, alerts, car, update, about
+
+    var title: String {
+        switch self {
+        case .root:    return "设置"
+        case .data:    return "数据与显示"
+        case .menuBar: return "菜单栏"
+        case .alerts:  return "提醒与启动"
+        case .car:     return "我的车"
+        case .update:  return "软件更新"
+        case .about:   return "关于"
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var updater = UpdateChecker.shared
@@ -13,31 +29,26 @@ struct SettingsView: View {
     @ObservedObject private var lottery = LotteryState.shared
 
     @State private var showProvincePicker = false
+    @State private var page: SettingsPage
+
+    init(page: SettingsPage = .root) {
+        _page = State(initialValue: page)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             navBar
             SafePanelContent(header: Tokens.Size.headerHeight) {
                 VStack(alignment: .leading, spacing: 0) {
-                    provinceSection
-                    separator
-                    menuBarSection
-                    separator
-                    metricsSection
-                    separator
-                    lotterySection
-                    separator
-                    launchSection
-                    separator
-                    notificationSection
-                    separator
-                    carSection
-                    separator
-                    updateSection
-                    separator
-                    linkSection
-                    separator
-                    quitRow
+                    switch page {
+                    case .root:    rootList
+                    case .data:    dataPage
+                    case .menuBar: menuBarSection
+                    case .alerts:  alertsPage
+                    case .car:     carSection
+                    case .update:  updateSection
+                    case .about:   aboutPage
+                    }
                 }
                 .padding(.horizontal, Tokens.Size.panelPadding)
                 .padding(.bottom, 12)
@@ -52,7 +63,11 @@ struct SettingsView: View {
     private var navBar: some View {
         HStack(spacing: 6) {
             Button {
-                state.showingSettings = false
+                if page == .root {
+                    state.showingSettings = false
+                } else {
+                    withAnimation(.easeOut(duration: 0.14)) { page = .root }
+                }
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 11, weight: .semibold))
@@ -61,18 +76,123 @@ struct SettingsView: View {
             .buttonStyle(.plain)
             .frame(width: 20, height: 20)
 
-            Text("设置")
+            Text(page.title)
                 .font(Tokens.Font.bodyMedium)
                 .foregroundStyle(Tokens.textPrimary)
 
             Spacer()
 
-            Text(AppInfo.versionWithBuild)
-                .font(Tokens.Font.microMono)
-                .foregroundStyle(Tokens.textTertiary)
+            if page == .root {
+                Text(AppInfo.versionWithBuild)
+                    .font(Tokens.Font.microMono)
+                    .foregroundStyle(Tokens.textTertiary)
+            }
         }
         .padding(.horizontal, Tokens.Size.panelPadding)
         .frame(height: Tokens.Size.headerHeight)
+    }
+
+    // MARK: 分类首页
+
+    private var rootList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            categoryRow("数据与显示", icon: "list.bullet.rectangle",
+                        summary: dataSummary, target: .data)
+            separator
+            categoryRow("菜单栏", icon: "menubar.rectangle",
+                        summary: menuBarSummary, target: .menuBar)
+            separator
+            categoryRow("提醒与启动", icon: "bell",
+                        summary: alertsSummary, target: .alerts)
+            separator
+            categoryRow("我的车", icon: "car",
+                        summary: carSummary, target: .car)
+            separator
+            categoryRow("软件更新", icon: "arrow.down.circle",
+                        summary: updater.status.text, target: .update)
+            separator
+            categoryRow("关于", icon: "info.circle",
+                        summary: AppInfo.versionWithBuild, target: .about)
+        }
+    }
+
+    private func categoryRow(_ title: String, icon: String, summary: String,
+                             target: SettingsPage) -> some View {
+        Button {
+            withAnimation(.easeOut(duration: 0.14)) { page = target }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundStyle(Tokens.textTertiary)
+                    .frame(width: 16, alignment: .leading)
+
+                Text(title)
+                    .font(Tokens.Font.body)
+                    .foregroundStyle(Tokens.textPrimary)
+
+                Spacer(minLength: 6)
+
+                Text(summary)
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Tokens.textTertiary.opacity(0.7))
+            }
+            .frame(height: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 子页
+
+    private var dataPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            provinceSection
+            separator
+            metricsSection
+            separator
+            lotterySection
+        }
+    }
+
+    private var alertsPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            launchSection
+            separator
+            notificationSection
+        }
+    }
+
+    private var aboutPage: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            linkSection
+            separator
+            quitRow
+        }
+    }
+
+    // MARK: 首页摘要
+
+    private var dataSummary: String {
+        "油价 \(state.visibleMetricIDs.count) 项 · 彩票 \(lottery.visibleGames.count) 种"
+    }
+
+    private var menuBarSummary: String {
+        "\(state.pinnedIDs.count) 项轮播"
+    }
+
+    private var alertsSummary: String {
+        "调价提醒 \(notifier.isEnabled ? "开" : "关") · 开机 \(launch.isEnabled ? "开" : "关")"
+    }
+
+    private var carSummary: String {
+        String(format: "%.0f L · %.0f L/100km", state.tankCapacity, state.fuelConsumption)
     }
 
     private var separator: some View {
@@ -127,7 +247,6 @@ struct SettingsView: View {
     /// 只有 1 项时 startRotation 不启动计时器，固定显示该项——这是默认行为。
     private var menuBarSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("菜单栏显示")
             Text("选中多项时按间隔轮播，最多 3 项")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
@@ -328,8 +447,6 @@ struct SettingsView: View {
 
     private var carSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("我的车")
-
             numberRow("油箱容量", value: clamped($state.tankCapacity, in: 1...200), unit: "升")
             numberRow("百公里油耗", value: clamped($state.fuelConsumption, in: 1...30), unit: "升 / 100km")
 
@@ -397,8 +514,6 @@ struct SettingsView: View {
 
     private var updateSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("软件更新")
-
             HStack(spacing: 6) {
                 Text("自动检查（每天一次）")
                     .font(Tokens.Font.body)
