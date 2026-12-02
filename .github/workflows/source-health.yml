@@ -16,16 +16,26 @@ jobs:
         run: swift build -c release --disable-sandbox
       - name: 单元测试（解析契约）
         run: swift test --disable-sandbox
-      - name: 跑探针（价格双源 + 调价日历双源）
+      - name: 跑探针（价格双源 + 调价日历双源 + 彩票开奖）
         id: probe
         run: |
           set +e
-          # 关键：管道默认只返回最后一个命令（tee）的退出码，探针失败会被吞掉。
-          # 开 pipefail 后 $? 才是探针的真实退出码，健康检查才不会变成摆设。
+          # 管道默认只返回最后一个命令（tee）的退出码，探针失败会被吞掉。
+          # 这里逐个记录 PIPESTATUS[0]，任一探针失败都让 job 失败——
+          # 不能只看最后一个探针的状态，否则前面挂了也会被后面的成功掩盖。
           set -o pipefail
           BIN="$(swift build -c release --disable-sandbox --show-bin-path)/Annona"
-          { "$BIN" --probe; echo "--- 调价日历 ---"; "$BIN" --probe-calendar; } 2>&1 | tee probe.log
-          echo "code=$?" >> $GITHUB_OUTPUT
+          : > probe.log
+          "$BIN" --probe 2>&1 | tee -a probe.log; CODE_PRICE=${PIPESTATUS[0]}
+          echo "--- 调价日历 ---"
+          "$BIN" --probe-calendar 2>&1 | tee -a probe.log; CODE_CALENDAR=${PIPESTATUS[0]}
+          echo "--- 彩票开奖 ---"
+          "$BIN" --probe-lottery 2>&1 | tee -a probe.log; CODE_LOTTERY=${PIPESTATUS[0]}
+          if [ "$CODE_PRICE" -ne 0 ] || [ "$CODE_CALENDAR" -ne 0 ] || [ "$CODE_LOTTERY" -ne 0 ]; then
+            echo "code=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=0" >> "$GITHUB_OUTPUT"
+          fi
       - name: 失败则开 issue
         if: steps.probe.outputs.code != '0'
         uses: peter-evans/create-issue-from-file@v5

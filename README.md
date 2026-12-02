@@ -17,6 +17,11 @@
 
 多指标版本完整保留在 git 提交 `1f8bd90`。
 
+2026-12-02 起面板多了一个**独立的彩票追号分页**（双色球 / 大乐透），入口在菜单栏面板右上角的票券图标。
+首页只有两张卡：**油价卡**（四标号 + 调价窗口 + 全国横向对比 + 免责与数据日期）和 **彩票追号卡**（两彩种最新开奖与自己的追号/中奖状态）。
+全国对比与免责都是油价的一部分，收在同一张卡里，不单独占段落；彩票的完整管理（添加、删除、启停、历史比对）仍在分页里。
+这一页只做「看官方开奖结果 + 比对我的号码」，不提供购彩入口，也不做号码预测。
+
 ---
 
 ## 现在能跑什么
@@ -24,11 +29,12 @@
 - **菜单栏常驻**，标题显示 `92# ¥8.02`，数据在启动 1 秒内就位（本地缓存先渲染，再联网刷新）
 - 左键开面板、右键给刷新/设置/退出（无 Dock 图标时必须有地方能关掉它）
 - 开机自动启动（设置页开关，用 `SMAppService`）；需要 macOS 15+
-- 面板高度随内容自适应（自建 `NSStatusItem + NSPopover`，不用 `MenuBarExtra`——它的窗口高度首次显示后就定死）
+- 面板高度随内容自适应：放得下就把窗口拉到正好装下、不滚动；只有内容超过屏幕安全高度才滚动（自建 `NSStatusItem + NSPopover`，不用 `MenuBarExtra`——它的窗口高度首次显示后就定死）
 - **31 个省级行政区**，按七大地理分区选择（不再只有北上广几个）
 - **四个标号**：92# / 95# / 98# / 0# 柴油，带涨跌
 - **可定制**：设置页可开关任意指标、选菜单栏轮播项（1–3 个）与间隔，配置持久化
 - **调价日提醒**：可选开启，调价生效当天提醒一次（需系统通知授权）
+- **彩票追号**：首页卡片直接看两彩种最新开奖与追号中奖状态；分页管理单式号码、每期自动比对（可选通知）
 - **自动更新**：发现新版后自动下载、校验并安装，完成后重启（设置页可关，失败保留下载页兜底）
 - **调价窗口**：距下次调价还有几天、下次是哪天、上次调了多少
 - **全国横向对比**：本省 92# 在全国 31 省中排第几高、比最低/最高省差多少
@@ -116,6 +122,14 @@ ANNONA_VERSION=0.2.0-rc1 ANNONA_BUILD=120 ./scripts/build-app.sh release
 
 限制：只识别 zip 资产；安装目标是当前运行的 `.app`，所在目录必须可写（本机 `/Applications` 对 admin 组可写）；未公证 + ad-hoc 签名，只有全部校验通过后才移除下载隔离属性。不引入 Sparkle，因此不需要维护 EdDSA 密钥或 appcast。
 
+### 彩票追号的数据边界
+
+开奖数据取自两个**官方前端接口**：中国福彩网 `findDrawNotice`（双色球）与中国体彩网 `getHistoryPageListV1.qry?gameNo=85`（大乐透）。这是本项目唯一一处 robots 例外——福彩 robots 写有 `Disallow: /*?*`，而该接口是站点自己前端调用的公开 JSON，无需 key、无需登录，且奖级金额只能从这里拿到；判定过程见 `docs/数据源实测.md`。
+
+中奖判定只算「命中几个号、属于哪个奖级」，**金额直接取当期接口值**：双色球一/二等奖浮动、福运奖随奖池启停（≥15 亿启动、开奖后 <3 亿停止，有滞回）；大乐透 2026-02 起奖级合并为 7 级，奖池 ≥8 亿时三至七等奖上调。本地硬编码金额在奖池变化时必然算错。2026 年规则调整前的期次标为「未比对」，不用新规则回算。
+
+追号只支持**单式**，号码与比对记录存在本机 UserDefaults；不提供购彩、下单、号码预测或中奖概率暗示。自动比对每 20 分钟一次，只在 App 运行时生效；按「接口最新已发布期号」而非日历推算触发，休市与开奖延迟不会错位。底部常驻「理性购彩」提示。
+
 ### 开发用命令行
 
 ```bash
@@ -136,13 +150,18 @@ ANNONA_CALENDAR_FALLBACK_ONLY=1 .build/debug/Annona --probe-calendar
 .build/debug/Annona --probe-update
 # 安装演练：真实包在临时目录跑完整替换与备份，不动 /Applications
 .build/debug/Annona --probe-install
+# 彩票接口只读探针：两个官方开奖接口的最新期号、号码、奖级金额
+.build/debug/Annona --probe-lottery
+# 程序化打开彩票分页，验证弹层高度
+.build/debug/Annona --show-lottery
 
 # 打印菜单栏文案与全部指标（含涨跌、数据日期、序列长度）
 .build/debug/Annona --dump-label
 
 # 把面板和详情页离屏渲染成 PNG，不需要点菜单栏
 .build/debug/Annona --render-panel
-# → /tmp/annona-panel.png、annona-detail-fuel.png、annona-detail-event.png
+# → /tmp/annona-panel.png、annona-detail-fuel.png、annona-detail-event.png、
+#   annona-settings.png、annona-lottery.png
 ```
 
 `--render-panel` 是验证 UI 改动的主要手段：点开菜单栏需要「辅助功能」授权，自动化环境往往拿不到。
@@ -170,10 +189,18 @@ Sources/Annona/
     UpdateInstaller.swift      资产下载、sha256/版本/签名校验、原子替换与回滚
     Probe.swift                CLI 探针
     PanelRenderer.swift        离屏渲染工具
+    Lottery/
+      LotteryModel.swift       开奖 / 追号单 / 中奖结果模型与校验
+      LotteryProviders.swift   双色球、大乐透官方接口与解析
+      LotteryRules.swift       按生效期号版本化的中奖判定（金额取接口值）
+      ChaseStore.swift         追号单与比对记录的本地持久化
+      LotteryState.swift       拉取、增量比对、通知、轮询
   Design/Tokens.swift          设计令牌（与 design/tokens.json 对应）
   UI/
     OverviewPanel.swift        面板、油价卡、全国对比卡
     DetailView.swift           详情页、历史曲线、成本测算、调价历史
+    LotteryView.swift          彩票追号分页（完整管理）
+    LotteryHomeCard.swift      首页的开奖与追号卡片
 Resources/Info.plist           LSUIElement = true（隐藏 Dock 图标）
 scripts/build-app.sh           打包 .app + ad-hoc 签名（ANNONA_MAKE_DMG=1 出 dmg/zip）
 scripts/release.sh             一键发版：检查→测试→打tag→构建→推送→建 Release
@@ -219,5 +246,6 @@ scripts/release.sh             一键发版：检查→测试→打tag→构建�
 
 - 油价：各省发改委发布的最高零售价，经搜油价（`soyoujia.cn`）汇总
 - 调价窗口：搜油价的调价日历
+- 彩票开奖：中国福彩网（双色球）、中国体彩网（大乐透）官方接口；期号、号码、奖级金额均以其公告为准
 
-**数据仅供参考，以发改委正式公告与加油站实际标价为准。本项目仅供个人学习使用。**
+**数据仅供参考，以发改委正式公告与加油站实际标价为准。彩票结果以官方开奖公告为准，不构成购彩建议；理性购彩，量力而行。本项目仅供个人学习使用。**

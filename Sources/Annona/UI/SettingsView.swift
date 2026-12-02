@@ -16,7 +16,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             navBar
-            ScrollView(.vertical, showsIndicators: false) {
+            SafePanelContent(header: Tokens.Size.headerHeight) {
                 VStack(alignment: .leading, spacing: 0) {
                     provinceSection
                     separator
@@ -39,8 +39,6 @@ struct SettingsView: View {
                 .padding(.horizontal, Tokens.Size.panelPadding)
                 .padding(.bottom, 12)
             }
-            // 省份浮层展开时还会再高约 105pt，上限给足，避免那时被迫滚动
-            .frame(maxHeight: 640)
         }
         .frame(width: Tokens.Size.panelWidth)
         .background(Tokens.window)
@@ -77,7 +75,8 @@ struct SettingsView: View {
     private var separator: some View {
         Divider()
             .overlay(Tokens.hairline)
-            .padding(.vertical, 10)
+            // 10 处分隔线各收 2pt，总共省约 40pt，让设置页在 875pt 的屏幕上也能一屏放下
+            .padding(.vertical, 8)
     }
 
     // MARK: 省份

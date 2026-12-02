@@ -40,6 +40,11 @@ final class NotificationManager: ObservableObject {
         authorizationGranted = settings.authorizationStatus == .authorized
     }
 
+    /// 彩票中奖提醒由彩票模块自己的开关驱动，这里只负责授权。
+    func requestAuthorizationIfNeeded() {
+        requestAuthorization()
+    }
+
     private func requestAuthorization() {
         Task {
             let center = UNUserNotificationCenter.current()
@@ -98,6 +103,25 @@ final class NotificationManager: ObservableObject {
         } catch {
             // 通知失败不应影响数据刷新，静默即可
         }
+    }
+
+    /// 开奖比对后出现中奖时发一条通知。同一期同一彩种用固定 identifier，
+    /// 即使重复刷新也不会堆积多条。
+    func notifyLotteryWin(game: LotteryGame, issue: String, count: Int) async {
+        guard authorizationGranted else { return }
+
+        let content = UNMutableNotificationContent()
+        content.title = "\(game.displayName) 中奖提醒"
+        content.body = "第 \(issue) 期比对到 \(count) 注中奖，点开查看明细。"
+        content.sound = .default
+
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+        let request = UNNotificationRequest(
+            identifier: "com.shaun.annona.lottery.\(game.rawValue).\(issue)",
+            content: content,
+            trigger: trigger
+        )
+        try? await UNUserNotificationCenter.current().add(request)
     }
 
     private static func dateKey(_ date: Date) -> String {

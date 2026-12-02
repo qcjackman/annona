@@ -112,6 +112,8 @@ final class StatusBarController: NSObject {
         menu.addItem(.separator())
         menu.addItem(withTitle: "设置…", action: #selector(openSettings), keyEquivalent: ",")
             .target = self
+        menu.addItem(withTitle: "彩票追号…", action: #selector(openLottery), keyEquivalent: "l")
+            .target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "退出 Annona", action: #selector(quit), keyEquivalent: "q")
             .target = self
@@ -130,6 +132,11 @@ final class StatusBarController: NSObject {
 
     @objc private func openSettings() {
         state.showingSettings = true
+        showPopover()
+    }
+
+    @objc private func openLottery() {
+        state.showingLottery = true
         showPopover()
     }
 

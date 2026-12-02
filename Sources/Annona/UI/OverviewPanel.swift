@@ -1,6 +1,24 @@
 import SwiftUI
 import AppKit
 
+/// 首页各段落的低调小标题：一道极细的竖线 + 三级灰字。
+/// 只用来区分「油价 / 全国对比 / 彩票」三块，不抢数值与涨跌的视觉重心。
+struct PanelSectionCaption: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Capsule()
+                .fill(Tokens.hairline)
+                .frame(width: 2, height: 9)
+            Text(text)
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+                .lineLimit(1)
+        }
+    }
+}
+
 // MARK: - 油品行
 
 /// 一个油品标号：状态点 + 名称 + 价格 + 涨跌
@@ -101,10 +119,10 @@ struct GradeRow: View {
 
 // MARK: - 油价卡
 
-/// 四个标号 + 调价窗口。
+/// 四个标号 + 调价窗口 + 全国横向对比。
 ///
-/// 收敛到只做油价后，这张卡就是整个产品的主体，所以调价窗口不再缩在角落——
-/// 「还有几天调价、上次降了多少」是这个产品相对普通查价工具的全部差异。
+/// 全国对比本质上是油价的参照系（「8.02 元/升贵不贵」要有全国分布才有意义），
+/// 所以收在同一张卡里，不单独占一个段落；它仍可点进全国排行榜分页。
 struct PriceCard: View {
     @EnvironmentObject private var state: AppState
 
@@ -115,6 +133,9 @@ struct PriceCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            PanelSectionCaption(text: "油价")
+                .padding(.bottom, 2)
+
             ForEach(visibleGrades) { id in
                 GradeRow(spec: MetricCatalog.spec(id), quote: state.quote(id)) {
                     state.selectedMetric = id
@@ -128,6 +149,18 @@ struct PriceCard: View {
 
                 eventBlock
             }
+
+            // 全国对比是油价的参照系，和免责/数据日期一起留在油价卡内，
+            // 不再作为独立段落占据面板底部。
+            if state.nationRank != nil {
+                Divider()
+                    .overlay(Tokens.hairline)
+                    .padding(.vertical, 6)
+
+                NationCard(embedded: true)
+            }
+
+            fuelFooter
         }
         .padding(.horizontal, Tokens.Size.cardPaddingH)
         .padding(.vertical, Tokens.Size.cardPaddingV)
@@ -135,6 +168,35 @@ struct PriceCard: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Tokens.card)
         )
+    }
+
+    /// 油价专属的免责与数据日期，原先放在面板 footer，和彩票卡并排后容易误读为全局提示。
+    private var fuelFooter: some View {
+        HStack(spacing: 6) {
+            Text(state.lastFailure ?? "数据仅供参考 · 以发改委公告为准")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(state.lastFailure == nil ? Tokens.textTertiary : Tokens.warn)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            if QuoteFormatter.isDateGranular(state.quote(.fuel92)) {
+                Text("数据 " + QuoteFormatter.dayLabel(state.quote(.fuel92).timestamp))
+                    .font(Tokens.Font.microMono)
+                    .foregroundStyle(Tokens.textTertiary)
+            }
+
+            if state.hasMockData {
+                Text("含演示数据")
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.warn)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Tokens.bannerBG, in: Capsule())
+                    .overlay(Capsule().stroke(Tokens.bannerBorder, lineWidth: 0.5))
+            }
+        }
+        .padding(.top, 8)
     }
 
     private var eventBlock: some View {
@@ -193,7 +255,25 @@ struct PriceCard: View {
 struct NationCard: View {
     @EnvironmentObject private var state: AppState
 
+    /// true = 嵌在油价卡内部，只画内容，不画自己的圆角卡片外壳
+    var embedded: Bool = false
+
     var body: some View {
+        if embedded {
+            content
+        } else {
+            content
+                .padding(.horizontal, Tokens.Size.cardPaddingH)
+                .padding(.vertical, Tokens.Size.cardPaddingV)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Tokens.card)
+                )
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let rank = state.nationRank,
            let me = rank.selfEntry,
            let low = rank.lowest,
@@ -203,9 +283,7 @@ struct NationCard: View {
             } label: {
                 VStack(alignment: .leading, spacing: 7) {
                     HStack(spacing: 4) {
-                        Text("全国 \(gradeLabel(rank.metric)) 对比")
-                            .font(Tokens.Font.micro)
-                            .foregroundStyle(Tokens.textTertiary)
+                        PanelSectionCaption(text: "全国 \(gradeLabel(rank.metric)) 对比")
                         Spacer(minLength: 4)
                         Text("\(rank.total) 省")
                             .font(Tokens.Font.micro)
@@ -241,12 +319,6 @@ struct NationCard: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, Tokens.Size.cardPaddingH)
-            .padding(.vertical, Tokens.Size.cardPaddingV)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Tokens.card)
-            )
         }
     }
 
@@ -305,7 +377,6 @@ struct OverviewPanel: View {
         VStack(spacing: 0) {
             header
             content
-            footer
         }
         .overlay(alignment: .topLeading) {
             if showProvincePicker {
@@ -365,6 +436,17 @@ struct OverviewPanel: View {
             .buttonStyle(.plain)
             .frame(width: 20, height: 20)
             .help("立即刷新")
+
+            Button {
+                state.showingLottery = true
+            } label: {
+                Image(systemName: "ticket")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Tokens.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 20, height: 20)
+            .help("彩票追号")
 
             Button {
                 state.showingSettings = true
@@ -428,17 +510,14 @@ struct OverviewPanel: View {
         if state.visibleMetricIDs.isEmpty {
             emptyState
         } else {
-            ScrollView(.vertical, showsIndicators: false) {
+            SafePanelContent(header: Tokens.Size.headerHeight) {
                 VStack(spacing: Tokens.Size.groupGap) {
                     PriceCard()
-                    NationCard()
+                    LotteryHomeCard()
                 }
                 .padding(.horizontal, Tokens.Size.panelPadding)
                 .padding(.bottom, 10)
             }
-            .frame(maxHeight: Tokens.Size.panelMaxHeight
-                   - Tokens.Size.headerHeight
-                   - Tokens.Size.footerHeight)
         }
     }
 
@@ -461,39 +540,5 @@ struct OverviewPanel: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        HStack(spacing: 6) {
-            Text(state.lastFailure ?? "数据仅供参考 · 以发改委公告为准")
-                .font(Tokens.Font.micro)
-                .foregroundStyle(state.lastFailure == nil ? Tokens.textTertiary : Tokens.warn)
-                .lineLimit(1)
-
-            Spacer(minLength: 4)
-
-            // 油价的 timestamp 是「数据日期」，比抓取时间更有意义
-            if QuoteFormatter.isDateGranular(state.quote(.fuel92)) {
-                Text("数据 " + QuoteFormatter.dayLabel(state.quote(.fuel92).timestamp))
-                    .font(Tokens.Font.microMono)
-                    .foregroundStyle(Tokens.textTertiary)
-            }
-
-            if state.hasMockData {
-                Text("含演示数据")
-                    .font(Tokens.Font.micro)
-                    .foregroundStyle(Tokens.warn)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 1)
-                    .background(Tokens.bannerBG, in: Capsule())
-                    .overlay(Capsule().stroke(Tokens.bannerBorder, lineWidth: 0.5))
-            }
-        }
-        .padding(.horizontal, Tokens.Size.panelPadding)
-        .frame(height: Tokens.Size.footerHeight)
-    }
-
-    // MARK: 高度
 
 }

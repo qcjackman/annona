@@ -25,7 +25,7 @@ enum AppInfo {
 
     static let displayName = "Annona"
 
-    static let tagline = "只盯油价。常驻菜单栏的成品油价格看板。"
+    static let tagline = "盯油价，也盯开奖。常驻菜单栏的行情与追号看板。"
 
     /// GitHub 仓库（owner/repo）。更新检查与「问题反馈」都用它。
     ///

@@ -28,6 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 彩票开奖接口只读探针：真实拉取两个官方接口，不写缓存、不比对
+        if CommandLine.arguments.contains("--probe-lottery") {
+            Task { await LotteryState.probe() }
+            return
+        }
         // 更新链路只读探针：下载 + 哈希 + 解压 + 版本/签名校验，但不安装
         if CommandLine.arguments.contains("--probe-update") {
             Task { await UpdateInstaller.probe() }
@@ -72,6 +77,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print("设置页渲染前：fuel92=\(AppState.shared.quote(.fuel92).value.map { String(format: "%.2f", $0) } ?? "nil") tank=\(AppState.shared.tankCapacity) cons=\(AppState.shared.fuelConsumption)")
                 PanelRenderer.renderSettings(to: "/tmp/annona-settings.png")
                 AppState.shared.showingSettings = false
+
+                // 彩票页：先拉一次真实开奖，离屏渲染时不会再触发额外请求
+                await LotteryState.shared.refresh(force: true)
+                try? await Task.sleep(for: .seconds(0.3))
+                PanelRenderer.renderLottery(to: "/tmp/annona-lottery.png")
                 exit(0)
             }
             return
@@ -98,6 +108,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
                 exit(0)
+            }
+            return
+        }
+
+        // 自检：程序化打开彩票分页，验证面板高度随内容自适应
+        if CommandLine.arguments.contains("--show-lottery") {
+            NSApp.setActivationPolicy(.accessory)
+            statusBar = StatusBarController(state: AppState.shared)
+            Task { @MainActor in
+                AppState.shared.showingLottery = true
+                statusBar?.debugShow()
+                try? await Task.sleep(for: .seconds(0.8))
+                if let size = statusBar?.debugWindowSize {
+                    print("彩票页窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
+                } else {
+                    print("彩票页窗口未创建")
+                }
+                if !CommandLine.arguments.contains("--hold") { exit(0) }
             }
             return
         }
@@ -209,6 +237,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await UpdateChecker.shared.autoCheckIfNeeded() }
         // 上次更新留下的回滚副本，确认新版本已正常启动后才清理
         UpdateInstaller.cleanupBackupIfNeeded()
+
+        // 彩票：启动拉一次近期开奖，之后按开奖窗口节奏增量比对追号
+        Task { await LotteryState.shared.refreshIfNeeded() }
+        LotteryState.shared.startAutoCheck()
 
         // 同步通知授权状态（用户可能在系统设置里改过）
         Task { await NotificationManager.shared.refreshAuthorizationStatus() }

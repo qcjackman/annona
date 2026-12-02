@@ -13,6 +13,8 @@ struct PanelRoot: View {
                 SettingsView()
             } else if state.showingNationRank {
                 NationRankView()
+            } else if state.showingLottery {
+                LotteryView()
             } else if let id = state.selectedMetric {
                 DetailView(metricID: id) { state.selectedMetric = nil }
             } else {

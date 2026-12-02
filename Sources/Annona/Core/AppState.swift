@@ -37,6 +37,9 @@ final class AppState: ObservableObject {
 
     /// 是否正在看设置页（和详情页一样，在面板内切换，不另开窗口）
     @Published var showingSettings = false
+
+    /// 是否正在看彩票追号分页（同样在面板内切换）
+    @Published var showingLottery = false
     private let nationTTL: TimeInterval = 3 * 3600
 
     // MARK: 配置（W1 直接落在 UserDefaults，W2 迁到配置文件）

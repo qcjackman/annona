@@ -63,6 +63,13 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
+    static func renderLottery(to path: String) {
+        let view = LotteryView()
+            .environmentObject(AppState.shared)
+            .background(Tokens.window)
+        capture(view, to: path)
+    }
+
     static func renderSettings(to path: String) {
         let view = SettingsView()
             .environmentObject(AppState.shared)
