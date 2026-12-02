@@ -203,15 +203,23 @@ struct LotteryView: View {
                     .foregroundStyle(Tokens.textTertiary)
             } else {
                 ForEach(list) { ticket in
+                    let latestDraw = lottery.draws[ticket.game]?.first
+                    let result = latestDraw.flatMap { chase.result(for: ticket, issue: $0.issue) }
+
                     HStack(spacing: 6) {
                         Circle()
                             .fill(ticket.enabled ? Tokens.down : Tokens.textDisabled)
                             .frame(width: 5, height: 5)
-                        Text(ticket.numbersText)
-                            .font(Tokens.Font.microMono)
+                        LotteryBalls(ticket: ticket, draw: latestDraw,
+                                     highlighted: result?.hit.isWin == true)
                             .foregroundStyle(ticket.enabled ? Tokens.textPrimary : Tokens.textTertiary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                            .opacity(ticket.enabled ? 1 : 0.45)
+                        if let result, result.hit.isWin {
+                            Text(result.hit.level)
+                                .font(Tokens.Font.micro)
+                                .foregroundStyle(Tokens.bannerText)
+                                .lineLimit(1)
+                        }
                         Spacer(minLength: 2)
                         Button {
                             chase.toggle(ticket.id)
@@ -325,16 +333,22 @@ struct LotteryView: View {
                     .foregroundStyle(Tokens.textTertiary)
             } else {
                 ForEach(list.prefix(8)) { result in
+                    let ticket = chase.tickets.first { $0.id == result.ticketID }
+                    let draw = lottery.draws[game]?.first { $0.issue == result.issue }
+
                     HStack(spacing: 6) {
                         Text(LotteryFormat.issue(result.issue))
                             .font(Tokens.Font.microMono)
                             .foregroundStyle(Tokens.textTertiary)
                             .frame(width: 44, alignment: .leading)
-                        Text(chase.tickets.first { $0.id == result.ticketID }?.numbersText ?? "已删除")
-                            .font(Tokens.Font.microMono)
-                            .foregroundStyle(Tokens.textSecondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
+                        if let ticket {
+                            LotteryBalls(ticket: ticket, draw: draw,
+                                         highlighted: result.hit.isWin)
+                        } else {
+                            Text("已删除")
+                                .font(Tokens.Font.microMono)
+                                .foregroundStyle(Tokens.textTertiary)
+                        }
                         Spacer(minLength: 2)
                         Text(result.hit.level)
                             .font(Tokens.Font.micro)

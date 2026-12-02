@@ -141,7 +141,10 @@ struct LotteryHomeCard: View {
     }
 
     private func ticketRow(_ ticket: ChaseTicket) -> some View {
-        HStack(spacing: 5) {
+        let latestDraw = lottery.draws[ticket.game]?.first
+        let result = latestDraw.flatMap { chase.result(for: ticket, issue: $0.issue) }
+
+        return HStack(spacing: 5) {
             Circle()
                 .fill(ticket.enabled ? Tokens.down : Tokens.textDisabled)
                 .frame(width: 4, height: 4)
@@ -151,16 +154,12 @@ struct LotteryHomeCard: View {
                 .foregroundStyle(Tokens.textTertiary)
                 .frame(width: 11, alignment: .leading)
 
-            Text(ticket.numbersText)
-                .font(Tokens.Font.microMono)
-                .foregroundStyle(ticket.enabled ? Tokens.textSecondary : Tokens.textDisabled)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
+            LotteryBalls(ticket: ticket, draw: latestDraw,
+                         highlighted: result?.hit.isWin == true)
+                .opacity(ticket.enabled ? 1 : 0.45)
 
             Spacer(minLength: 2)
 
-            let issue = lottery.draws[ticket.game]?.first?.issue
-            let result = issue.flatMap { chase.result(for: ticket, issue: $0) }
             if let result {
                 Text(result.hit.level)
                     .font(Tokens.Font.micro)
