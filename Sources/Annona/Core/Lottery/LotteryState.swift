@@ -15,6 +15,9 @@ final class LotteryState: ObservableObject {
     @Published private(set) var lastError: String?
     @Published private(set) var lastCompared: [LotteryGame: String] = [:]
 
+    /// 用户关心的彩种。允许两个都关：此时首页不显示彩票卡，彩票页显示引导。
+    @Published private(set) var visibleGames: Set<LotteryGame> = Set(LotteryGame.allCases)
+
     /// 每 20 分钟最多联网一次；开奖日当晚的轮询靠 startAutoCheck 驱动
     @Published var autoCheck: Bool = AppDefaults.shared
         .object(forKey: "lotteryAutoCheck") as? Bool ?? true {
@@ -36,6 +39,7 @@ final class LotteryState: ObservableObject {
     private let defaults = AppDefaults.shared
     private let cacheKey = "lotteryDrawCache"
     private let comparedKey = "lotteryLastCompared"
+    private let visibleKey = "lotteryVisibleGames"
     private let ttl: TimeInterval = 20 * 60
     private var pollTask: Task<Void, Never>?
 
@@ -45,6 +49,10 @@ final class LotteryState: ObservableObject {
     }
 
     private init() {
+        if let raw = defaults.array(forKey: visibleKey) as? [String] {
+            // 空数组是用户主动全关，要保留；只有键不存在才默认全开
+            visibleGames = Set(raw.compactMap(LotteryGame.init(rawValue:)))
+        }
         if let data = defaults.data(forKey: cacheKey),
            let list = try? JSONDecoder().decode([LotteryDraw].self, from: data) {
             for game in LotteryGame.allCases {
@@ -57,6 +65,23 @@ final class LotteryState: ObservableObject {
            let map = try? JSONDecoder().decode([LotteryGame: String].self, from: data) {
             lastCompared = map
         }
+    }
+
+    // MARK: - 彩种可见性
+
+    var enabledGames: [LotteryGame] {
+        LotteryGame.allCases.filter { visibleGames.contains($0) }
+    }
+
+    var hasVisibleGames: Bool { !visibleGames.isEmpty }
+
+    func setVisible(_ game: LotteryGame, _ visible: Bool) {
+        if visible {
+            visibleGames.insert(game)
+        } else {
+            visibleGames.remove(game)
+        }
+        defaults.set(visibleGames.map(\.rawValue).sorted(), forKey: visibleKey)
     }
 
     // MARK: - 刷新与比对
@@ -120,7 +145,8 @@ final class LotteryState: ObservableObject {
         var newResults: [ChaseResult] = []
         var winners: [(LotteryGame, String, Int)] = []
 
-        for game in LotteryGame.allCases {
+        // 关闭的彩种不比对、不通知；重新打开后按「该期有没有结果」会补上最新一期
+        for game in LotteryGame.allCases where visibleGames.contains(game) {
             guard let latest = draws[game]?.first else { continue }
 
             // 按「这一期有没有结果」判断，而不是只看最新期号是否变过：

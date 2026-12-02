@@ -66,7 +66,10 @@ final class AppState: ObservableObject {
 
     /// 面板显示的指标。持久化，避免用户每次重开都要重选。
     @Published var visibleMetricIDs: [MetricID] = MetricCatalog.defaultVisible {
-        didSet { saveConfig() }
+        didSet {
+            reconcileVisibility()
+            saveConfig()
+        }
     }
     /// 菜单栏轮播项。收敛后默认只 pin 92#——大多数人加的就是 92#，
     /// 让它常驻比轮播四个标号更有用。可在设置页增减，最多 3 项。
@@ -141,6 +144,8 @@ final class AppState: ObservableObject {
         if let interval = defaults.object(forKey: rotationKey) as? Double, interval > 0 {
             rotationInterval = interval
         }
+        // pinnedIDs 在 visibleMetricIDs 之后加载，这里补一次一致性校正
+        reconcileVisibility()
     }
 
     /// 写回配置。由三个 @Published 属性的 didSet 触发。
@@ -148,6 +153,24 @@ final class AppState: ObservableObject {
         defaults.set(visibleMetricIDs.map(\.rawValue), forKey: visibleKey)
         defaults.set(pinnedIDs.map(\.rawValue), forKey: pinnedKey)
         defaults.set(rotationInterval, forKey: rotationKey)
+    }
+
+    /// 让「菜单栏轮播」和「全国对比」跟随可见性。
+    ///
+    /// 隐藏的标号如果还留在 pinnedIDs 里，菜单栏仍会显示它——「关掉 98#」就只关了首页。
+    /// 初始化时 pinnedIDs 比 visibleMetricIDs 后加载，所以 loadConfig 末尾也要再校一次。
+    private func reconcileVisibility() {
+        let visible = Set(visibleMetricIDs)
+        guard !visible.isEmpty else { return }
+
+        let kept = pinnedIDs.filter { visible.contains($0) }
+        if kept != pinnedIDs {
+            pinnedIDs = kept.isEmpty ? [visibleMetricIDs[0]] : kept
+        }
+        if !visible.contains(nationMetric),
+           let firstGrade = MetricID.grades.first(where: { visible.contains($0) }) {
+            nationMetric = firstGrade
+        }
     }
 
     // MARK: - 本地缓存（stale-while-revalidate）

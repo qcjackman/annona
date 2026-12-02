@@ -10,6 +10,7 @@ struct SettingsView: View {
     @ObservedObject private var updater = UpdateChecker.shared
     @ObservedObject private var launch = LaunchAtLogin.shared
     @ObservedObject private var notifier = NotificationManager.shared
+    @ObservedObject private var lottery = LotteryState.shared
 
     @State private var showProvincePicker = false
 
@@ -23,6 +24,8 @@ struct SettingsView: View {
                     menuBarSection
                     separator
                     metricsSection
+                    separator
+                    lotterySection
                     separator
                     launchSection
                     separator
@@ -195,11 +198,11 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: 显示指标
+    // MARK: 油价指标
 
     private var metricsSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("面板显示的指标")
+            sectionTitle("油价指标")
             ForEach(MetricID.allCases) { id in
                 HStack(spacing: 6) {
                     Text(MetricCatalog.spec(id).displayName)
@@ -230,6 +233,35 @@ struct SettingsView: View {
             }
             .controlSize(.small)
             .padding(.top, 4)
+        }
+    }
+
+    // MARK: 彩票彩种
+
+    private var lotterySection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            sectionTitle("彩票彩种")
+            ForEach(LotteryGame.allCases) { game in
+                HStack(spacing: 6) {
+                    Text(game.displayName)
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer(minLength: 6)
+                    Toggle("", isOn: Binding(
+                        get: { lottery.visibleGames.contains(game) },
+                        set: { lottery.setVisible(game, $0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                }
+                .frame(height: 28)
+            }
+            Text("关闭后首页与彩票页不再显示该彩种，自动比对和通知也会跳过。")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
         }
     }
 

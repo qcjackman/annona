@@ -152,7 +152,9 @@ struct PriceCard: View {
 
             // 全国对比是油价的参照系，和免责/数据日期一起留在油价卡内，
             // 不再作为独立段落占据面板底部。
-            if state.nationRank != nil {
+            // 全国对比跟随当前标号的可见性：把 92# 关掉后，这块也要一起消失
+            if let rank = state.nationRank,
+               state.visibleMetricIDs.contains(rank.metric) {
                 Divider()
                     .overlay(Tokens.hairline)
                     .padding(.vertical, 6)
@@ -515,7 +517,9 @@ struct OverviewPanel: View {
             SafePanelContent(header: Tokens.Size.headerHeight) {
                 VStack(spacing: Tokens.Size.groupGap) {
                     PriceCard()
-                    LotteryHomeCard()
+                    if lottery.hasVisibleGames {
+                        LotteryHomeCard()
+                    }
                 }
                 .padding(.horizontal, Tokens.Size.panelPadding)
                 .padding(.bottom, 10)

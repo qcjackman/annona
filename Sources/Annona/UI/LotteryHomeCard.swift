@@ -9,12 +9,17 @@ struct LotteryHomeCard: View {
     @ObservedObject private var lottery = LotteryState.shared
     @ObservedObject private var chase = ChaseStore.shared
 
+    /// 只显示用户开启的彩种及其追号
+    private var visibleTickets: [ChaseTicket] {
+        chase.tickets.filter { lottery.visibleGames.contains($0.game) }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider().overlay(Tokens.hairline).padding(.vertical, 6)
 
-            ForEach(LotteryGame.allCases) { game in drawRow(game) }
+            ForEach(lottery.enabledGames) { game in drawRow(game) }
 
             Divider().overlay(Tokens.hairline).padding(.vertical, 6)
             chaseSection
@@ -109,13 +114,13 @@ struct LotteryHomeCard: View {
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
                 Spacer(minLength: 4)
-                Text("\(chase.tickets.count) 注")
+                Text("\(visibleTickets.count) 注")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
             }
             .padding(.bottom, 4)
 
-            let tickets = Array(chase.tickets.prefix(5))
+            let tickets = Array(visibleTickets.prefix(5))
             if tickets.isEmpty {
                 HStack(spacing: 6) {
                     Text("还没有追号")
@@ -130,8 +135,8 @@ struct LotteryHomeCard: View {
                 .frame(height: 26)
             } else {
                 ForEach(tickets) { ticket in ticketRow(ticket) }
-                if chase.tickets.count > tickets.count {
-                    Text("另有 \(chase.tickets.count - tickets.count) 注，点「全部」查看")
+                if visibleTickets.count > tickets.count {
+                    Text("另有 \(visibleTickets.count - tickets.count) 注，点「全部」查看")
                         .font(Tokens.Font.micro)
                         .foregroundStyle(Tokens.textTertiary)
                         .padding(.top, 2)

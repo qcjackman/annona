@@ -19,34 +19,69 @@ struct LotteryView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             navBar
-            Picker("", selection: $game) {
-                ForEach(LotteryGame.allCases) { Text($0.displayName).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, Tokens.Size.panelPadding)
-            .padding(.bottom, 6)
 
-            SafePanelContent(header: Tokens.Size.headerHeight + 36) {
-                VStack(alignment: .leading, spacing: 0) {
-                    summary
-                    separator
-                    recentDraws
-                    separator
-                    myTickets
-                    separator
-                    addForm
-                    separator
-                    recentResults
-                    separator
-                    options
+            if lottery.enabledGames.isEmpty {
+                noGamesState
+            } else {
+                Picker("", selection: $game) {
+                    ForEach(lottery.enabledGames) { Text($0.displayName).tag($0) }
                 }
+                .pickerStyle(.segmented)
                 .padding(.horizontal, Tokens.Size.panelPadding)
-                .padding(.bottom, 12)
+                .padding(.bottom, 6)
+
+                SafePanelContent(header: Tokens.Size.headerHeight + 36) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        summary
+                        separator
+                        recentDraws
+                        separator
+                        myTickets
+                        separator
+                        addForm
+                        separator
+                        recentResults
+                        separator
+                        options
+                    }
+                    .padding(.horizontal, Tokens.Size.panelPadding)
+                    .padding(.bottom, 12)
+                }
             }
         }
         .frame(width: Tokens.Size.panelWidth)
         .background(Tokens.window)
         .task { await lottery.refreshIfNeeded() }
+        .onAppear { ensureGameVisible() }
+        .onChange(of: lottery.visibleGames) { _, _ in ensureGameVisible() }
+    }
+
+    private var noGamesState: some View {
+        VStack(spacing: 8) {
+            Image(systemName: "ticket")
+                .font(.system(size: 22, weight: .light))
+                .foregroundStyle(Tokens.textTertiary)
+            Text("两个彩种都已关闭")
+                .font(Tokens.Font.caption)
+                .foregroundStyle(Tokens.textSecondary)
+            Text("到设置 → 彩票彩种里打开")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+            Button("去设置") {
+                state.showingLottery = false
+                state.showingSettings = true
+            }
+            .controlSize(.small)
+        }
+        .frame(maxWidth: .infinity, minHeight: 220)
+    }
+
+    /// 当前选中的彩种被关掉时，自动切到还开着的第一个
+    private func ensureGameVisible() {
+        guard !lottery.enabledGames.isEmpty else { return }
+        if !lottery.visibleGames.contains(game) {
+            game = lottery.enabledGames[0]
+        }
     }
 
     // MARK: 导航
