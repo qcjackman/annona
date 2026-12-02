@@ -28,6 +28,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusBar: StatusBarController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 更新链路只读探针：下载 + 哈希 + 解压 + 版本/签名校验，但不安装
+        if CommandLine.arguments.contains("--probe-update") {
+            Task { await UpdateInstaller.probe() }
+            return
+        }
+        // 安装演练：在临时目录用真实包跑完整替换 + 备份，不碰 /Applications
+        if CommandLine.arguments.contains("--probe-install") {
+            Task { await UpdateInstaller.probeInstall() }
+            return
+        }
         // CLI 探针：Annona --probe，跑完即退出
         // --probe-fallback 只跑备源，用于验证主源挂掉时的补位能力
         if CommandLine.arguments.contains("--probe")
@@ -195,8 +205,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 自建状态栏项（替代 MenuBarExtra，见 StatusBarController 里的说明）
         statusBar = StatusBarController(state: AppState.shared)
 
-        // 每天最多一次的更新检查（开关在「关于」里）
+        // 每天最多一次的更新检查（开关在设置页）；检测到新版时按用户设置自动安装
         Task { await UpdateChecker.shared.autoCheckIfNeeded() }
+        // 上次更新留下的回滚副本，确认新版本已正常启动后才清理
+        UpdateInstaller.cleanupBackupIfNeeded()
 
         // 同步通知授权状态（用户可能在系统设置里改过）
         Task { await NotificationManager.shared.refreshAuthorizationStatus() }

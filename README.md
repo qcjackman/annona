@@ -29,6 +29,7 @@
 - **四个标号**：92# / 95# / 98# / 0# 柴油，带涨跌
 - **可定制**：设置页可开关任意指标、选菜单栏轮播项（1–3 个）与间隔，配置持久化
 - **调价日提醒**：可选开启，调价生效当天提醒一次（需系统通知授权）
+- **自动更新**：发现新版后自动下载、校验并安装，完成后重启（设置页可关，失败保留下载页兜底）
 - **调价窗口**：距下次调价还有几天、下次是哪天、上次调了多少
 - **全国横向对比**：本省 92# 在全国 31 省中排第几高、比最低/最高省差多少
 - **历史曲线**：近 7 次调价的真实价格走势（不是模拟的）
@@ -107,6 +108,14 @@ ANNONA_VERSION=0.2.0-rc1 ANNONA_BUILD=120 ./scripts/build-app.sh release
 ⚠️ `Control + 点按 → 打开` 这个老办法**从 macOS 15 Sequoia 起已被 Apple 移除**，现在只能走上面的路径，
 且「仍要打开」按钮只在尝试打开后的 1 小时内可见。
 
+### 自动更新怎么装
+
+设置页「软件更新」的「发现新版自动安装」默认开启：启动后每天最多检查一次，发现新版就自动下载、校验并安装，然后重启。关掉开关后只提示，由用户点「安装 vX」走同一条链路。
+
+安全链：GitHub API 提供的资产 `sha256` → 下载后校验哈希与大小 → 包内版本 / Bundle ID / `codesign --verify` → 原子替换 → 落盘复核。任何一步失败都保留旧版；旧版留在同目录 `Annona.previous.app`，下次启动确认新版本正常后清理。失败时设置页显示具体原因，并保留「打开下载页」入口。
+
+限制：只识别 zip 资产；安装目标是当前运行的 `.app`，所在目录必须可写（本机 `/Applications` 对 admin 组可写）；未公证 + ad-hoc 签名，只有全部校验通过后才移除下载隔离属性。不引入 Sparkle，因此不需要维护 EdDSA 密钥或 appcast。
+
 ### 开发用命令行
 
 ```bash
@@ -123,6 +132,10 @@ swift test --disable-sandbox
 ANNONA_FALLBACK_ONLY=1 .build/debug/Annona --dump-label
 # 强制只走调价日历备源
 ANNONA_CALENDAR_FALLBACK_ONLY=1 .build/debug/Annona --probe-calendar
+# 更新链路只读探针：真实下载 + sha256/版本/签名校验，不安装
+.build/debug/Annona --probe-update
+# 安装演练：真实包在临时目录跑完整替换与备份，不动 /Applications
+.build/debug/Annona --probe-install
 
 # 打印菜单栏文案与全部指标（含涨跌、数据日期、序列长度）
 .build/debug/Annona --dump-label
@@ -153,6 +166,8 @@ Sources/Annona/
       AbapiOilProvider.swift   今日油价：省级价格卡（A 级备源，主源失败时补位）
       FuelCalendar.swift       搜油价：调价日历
     AppState.swift             数据聚合、刷新调度、轮播
+    UpdateChecker.swift        检查更新、自动安装状态机与开关
+    UpdateInstaller.swift      资产下载、sha256/版本/签名校验、原子替换与回滚
     Probe.swift                CLI 探针
     PanelRenderer.swift        离屏渲染工具
   Design/Tokens.swift          设计令牌（与 design/tokens.json 对应）

@@ -381,6 +381,24 @@ struct SettingsView: View {
             .frame(height: 30)
 
             HStack(spacing: 6) {
+                Text("发现新版自动安装")
+                    .font(Tokens.Font.body)
+                    .foregroundStyle(Tokens.textPrimary)
+                Spacer()
+                Toggle("", isOn: $updater.autoInstall)
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+            }
+            .frame(height: 30)
+
+            Text("自动安装会校验 GitHub 资产的 sha256、包内版本与签名，完成后自动重启。")
+                .font(Tokens.Font.micro)
+                .foregroundStyle(Tokens.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 4)
+
+            HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(updater.status.text)
                         .font(Tokens.Font.micro)
@@ -396,27 +414,76 @@ struct SettingsView: View {
                     Task { await updater.check() }
                 }
                 .controlSize(.small)
-                .disabled(updater.status == .checking)
+                .disabled(updater.status.isBusy)
             }
             .frame(minHeight: 30)
 
-            if case .available(let version, let url) = updater.status {
+            switch updater.status {
+            case .available(let version, let url):
+                actionRow(title: "安装 \(version)", systemImage: "arrow.down.circle") {
+                    Task { await updater.install() }
+                } pageURL: { url }
+
+            case .needsRestart:
+                actionRow(title: "打开 Annona", systemImage: "app.badge") {
+                    if let app = NSWorkspace.shared.urlForApplication(
+                        withBundleIdentifier: AppDefaults.bundleID
+                    ) {
+                        NSWorkspace.shared.open(app)
+                    }
+                } pageURL: { nil }
+
+            case .installFailed:
+                actionRow(title: "重试安装", systemImage: "arrow.triangle.2.circlepath") {
+                    Task { await updater.install() }
+                } pageURL: { nil }
+
+            case .failed:
+                actionRow(title: "打开发布页", systemImage: "safari") {
+                } pageURL: { AppInfo.releasesURL }
+
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    /// 更新相关的操作行：主按钮 + 下载页兜底。校验/安装失败时用户仍有退路。
+    private func actionRow(title: String,
+                           systemImage: String,
+                           action: @escaping () -> Void,
+                           pageURL: @escaping () -> URL?) -> some View {
+        HStack(spacing: 12) {
+            Button {
+                action()
+            } label: {
+                Label(title, systemImage: systemImage)
+                    .font(Tokens.Font.micro)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Tokens.bannerText)
+
+            if let url = pageURL() {
                 Button {
                     NSWorkspace.shared.open(url)
                 } label: {
-                    Label("下载 \(version)", systemImage: "arrow.down.circle")
+                    Label("打开下载页", systemImage: "arrow.up.right")
                         .font(Tokens.Font.micro)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Tokens.bannerText)
-                .padding(.top, 4)
+                .foregroundStyle(Tokens.textSecondary)
             }
         }
+        .padding(.top, 4)
     }
 
     private var statusColor: Color {
         switch updater.status {
         case .available:             return Tokens.up
+        case .downloading, .installing: return Tokens.bannerText
+        case .installed:             return Tokens.down
+        case .needsRestart:          return Tokens.bannerText
+        case .installFailed:         return Tokens.up.opacity(0.8)
         case .upToDate:              return Tokens.down
         case .failed:                return Tokens.up.opacity(0.8)
         case .notPublished:          return Tokens.textTertiary
