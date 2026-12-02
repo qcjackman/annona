@@ -438,17 +438,6 @@ struct OverviewPanel: View {
             .help("立即刷新")
 
             Button {
-                state.showingLottery = true
-            } label: {
-                Image(systemName: "ticket")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Tokens.textSecondary)
-            }
-            .buttonStyle(.plain)
-            .frame(width: 20, height: 20)
-            .help("彩票追号")
-
-            Button {
                 state.showingSettings = true
             } label: {
                 Image(systemName: "gearshape")
