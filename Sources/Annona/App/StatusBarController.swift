@@ -127,7 +127,10 @@ final class StatusBarController: NSObject {
     // MARK: 动作
 
     @objc private func refreshNow() {
-        Task { await state.refresh(force: true) }
+        Task {
+            await state.refresh(force: true)
+            await LotteryState.shared.refresh(force: true)
+        }
     }
 
     @objc private func openSettings() {

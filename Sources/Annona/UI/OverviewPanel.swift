@@ -364,6 +364,7 @@ struct NationCard: View {
 
 struct OverviewPanel: View {
     @EnvironmentObject private var state: AppState
+    @ObservedObject private var lottery = LotteryState.shared
     @State private var showProvincePicker = false
 
     /// 打开面板时是否强制刷新一次。
@@ -427,15 +428,20 @@ struct OverviewPanel: View {
                 .foregroundStyle(Tokens.textTertiary)
 
             Button {
-                Task { await state.refresh(force: true) }
+                Task {
+                    // 顺序刷新：两个状态对象都在主 actor 上，async let 也不会真正并发；
+                    // 先油价（用户最常看），再彩票，避免按钮看起来“只刷了一半”。
+                    await state.refresh(force: true)
+                    await lottery.refresh(force: true)
+                }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(state.isRefreshing ? Tokens.textTertiary : Tokens.textSecondary)
+                    .foregroundStyle(isRefreshing ? Tokens.textTertiary : Tokens.textSecondary)
             }
             .buttonStyle(.plain)
             .frame(width: 20, height: 20)
-            .help("立即刷新")
+            .help("刷新油价与彩票")
 
             Button {
                 state.showingSettings = true
@@ -452,8 +458,15 @@ struct OverviewPanel: View {
         .frame(height: Tokens.Size.headerHeight)
     }
 
+    /// 任一数据源在刷新时都转灰，避免用户以为按钮没响应
+    private var isRefreshing: Bool {
+        state.isRefreshing || lottery.isRefreshing
+    }
+
+    /// 油价或彩票任一成功的最近时间，作为「上次更新」显示
     private var lastRefreshText: String {
-        guard let last = state.lastRefresh else { return "—" }
+        let dates = [state.lastRefresh, lottery.lastRefresh].compactMap { $0 }
+        guard let last = dates.max() else { return "—" }
         return QuoteFormatter.clock(last) + " 更新"
     }
 
