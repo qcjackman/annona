@@ -184,7 +184,10 @@ struct SettingsView: View {
     }
 
     private var menuBarSummary: String {
-        "\(state.pinnedIDs.count) 项轮播"
+        switch state.menuBarDisplayMode {
+        case .logo:    return "Logo 图标"
+        case .metrics: return "\(state.pinnedIDs.count) 项轮播"
+        }
     }
 
     private var alertsSummary: String {
@@ -243,57 +246,77 @@ struct SettingsView: View {
 
     // MARK: 菜单栏（轮播 pin）
 
-    /// 选哪些指标在菜单栏轮播显示。最多 3 项（didSet 里 clamp）。
-    /// 只有 1 项时 startRotation 不启动计时器，固定显示该项——这是默认行为。
+    /// 菜单栏显示形态：指标轮播，或只放一个单色 Logo。
     private var menuBarSection: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("选中多项时按间隔轮播，最多 3 项")
-                .font(Tokens.Font.micro)
-                .foregroundStyle(Tokens.textTertiary)
-                .padding(.bottom, 6)
+            Text("菜单栏显示")
+                .font(Tokens.Font.body)
+                .foregroundStyle(Tokens.textPrimary)
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ForEach(MetricID.allCases) { id in
-                    let active = state.pinnedIDs.contains(id)
-                    Button {
-                        togglePin(id)
-                    } label: {
-                        Text(Self.shortLabel(id))
-                            .font(.system(size: 11, weight: active ? .semibold : .regular))
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .fill(active ? Tokens.bannerBG : Tokens.control)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                    .stroke(active ? Tokens.bannerBorder : .clear, lineWidth: 0.5)
-                            )
-                            .foregroundStyle(active ? Tokens.bannerText : Tokens.textSecondary)
+            Picker("", selection: $state.menuBarDisplayMode) {
+                Text("指标轮播").tag(MenuBarDisplayMode.metrics)
+                Text("Logo").tag(MenuBarDisplayMode.logo)
+            }
+            .labelsHidden()
+            .pickerStyle(.segmented)
+            .frame(width: 200)
+            .padding(.top, 4)
+
+            if state.menuBarDisplayMode == .metrics {
+                Text("选中多项时按间隔轮播，最多 3 项")
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.top, 12)
+                    .padding(.bottom, 6)
+
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(MetricID.allCases) { id in
+                        let active = state.pinnedIDs.contains(id)
+                        Button {
+                            togglePin(id)
+                        } label: {
+                            Text(Self.shortLabel(id))
+                                .font(.system(size: 11, weight: active ? .semibold : .regular))
+                                .lineLimit(1)
+                                .fixedSize()
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 4)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(active ? Tokens.bannerBG : Tokens.control)
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .stroke(active ? Tokens.bannerBorder : .clear, lineWidth: 0.5)
+                                )
+                                .foregroundStyle(active ? Tokens.bannerText : Tokens.textSecondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
-            }
 
-            HStack(spacing: 6) {
-                Text("轮播间隔")
-                    .font(Tokens.Font.body)
-                    .foregroundStyle(Tokens.textPrimary)
-                Spacer(minLength: 6)
-                Picker("", selection: $state.rotationInterval) {
-                    Text("2 秒").tag(TimeInterval(2))
-                    Text("4 秒").tag(TimeInterval(4))
-                    Text("8 秒").tag(TimeInterval(8))
+                HStack(spacing: 6) {
+                    Text("轮播间隔")
+                        .font(Tokens.Font.body)
+                        .foregroundStyle(Tokens.textPrimary)
+                    Spacer(minLength: 6)
+                    Picker("", selection: $state.rotationInterval) {
+                        Text("2 秒").tag(TimeInterval(2))
+                        Text("4 秒").tag(TimeInterval(4))
+                        Text("8 秒").tag(TimeInterval(8))
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(width: 150)
                 }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 150)
+                .frame(height: 30)
+                .padding(.top, 6)
+            } else {
+                Text("菜单栏只显示单色 Logo，点击仍可打开面板。")
+                    .font(Tokens.Font.micro)
+                    .foregroundStyle(Tokens.textTertiary)
+                    .padding(.top, 12)
             }
-            .frame(height: 30)
-            .padding(.top, 6)
         }
     }
 
@@ -515,7 +538,7 @@ struct SettingsView: View {
     private var updateSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Text("自动检查（每天一次）")
+                Text("启动时自动检查")
                     .font(Tokens.Font.body)
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer()

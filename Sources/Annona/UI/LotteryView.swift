@@ -4,7 +4,7 @@ import AppKit
 /// 彩票追号分页。和设置页一样在面板内切换，不另开窗口。
 ///
 /// 只做两件事：看官方开奖结果、看自己号码的比对结果。不提供购彩入口，
-/// 也不做号码预测——界面底部常驻「理性购彩」提示。
+/// 也不做号码预测——界面底部常驻免责声明（不提供购彩服务、非兑奖凭证、理性购彩）。
 struct LotteryView: View {
     @EnvironmentObject private var state: AppState
     @ObservedObject private var lottery = LotteryState.shared
@@ -424,7 +424,7 @@ struct LotteryView: View {
                     .toggleStyle(.switch)
                     .controlSize(.mini)
             }
-            Text("仅比对已公布开奖号码，不代表购彩或兑奖凭证。理性购彩，量力而行。")
+            Text("本工具仅展示官方开奖结果与本机号码比对，不提供购彩、下单或兑奖服务；结果以官方公告为准，不构成购彩建议或兑奖凭证。理性购彩，量力而行。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

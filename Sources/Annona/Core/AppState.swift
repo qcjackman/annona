@@ -1,6 +1,12 @@
 import Foundation
 import SwiftUI
 
+/// 菜单栏展示形态。Logo 模式只放一个单色图标，适合不想在菜单栏上堆数字的场景。
+enum MenuBarDisplayMode: String {
+    case metrics = "metrics"
+    case logo = "logo"
+}
+
 @MainActor
 final class AppState: ObservableObject {
 
@@ -84,6 +90,14 @@ final class AppState: ObservableObject {
             startRotation()
         }
     }
+    /// 菜单栏是显示指标还是只显示 Logo。切换后立即生效并持久化。
+    @Published var menuBarDisplayMode: MenuBarDisplayMode = .metrics {
+        didSet {
+            defaults.set(menuBarDisplayMode.rawValue, forKey: displayModeKey)
+            // Logo 模式下没有数字需要轮播，startRotation 会顺手停掉计时器。
+            startRotation()
+        }
+    }
 
     // MARK: 导航
     @Published var selectedMetric: MetricID?
@@ -123,11 +137,12 @@ final class AppState: ObservableObject {
         loadCache()
     }
 
-    // MARK: - 配置持久化（visibleMetricIDs / pinnedIDs / 轮播间隔）
+    // MARK: - 配置持久化（visibleMetricIDs / pinnedIDs / 轮播间隔 / 菜单栏模式）
 
     private let visibleKey = "visibleMetricIDs"
     private let pinnedKey = "pinnedIDs"
     private let rotationKey = "rotationInterval"
+    private let displayModeKey = "menuBarDisplayMode"
 
     /// 从磁盘恢复配置。健壮性：过滤未知 ID（可能来自降级版本写的旧配置），
     /// 空数组视为用户主动清空，予以保留；键不存在时用默认值。
@@ -144,15 +159,21 @@ final class AppState: ObservableObject {
         if let interval = defaults.object(forKey: rotationKey) as? Double, interval > 0 {
             rotationInterval = interval
         }
+        // 未知值（来自降级/升级版本）按默认指标模式处理，不让菜单栏突然变空白。
+        if let rawMode = defaults.string(forKey: displayModeKey),
+           let mode = MenuBarDisplayMode(rawValue: rawMode) {
+            menuBarDisplayMode = mode
+        }
         // pinnedIDs 在 visibleMetricIDs 之后加载，这里补一次一致性校正
         reconcileVisibility()
     }
 
-    /// 写回配置。由三个 @Published 属性的 didSet 触发。
+    /// 写回配置。由相关 @Published 属性的 didSet 触发。
     private func saveConfig() {
         defaults.set(visibleMetricIDs.map(\.rawValue), forKey: visibleKey)
         defaults.set(pinnedIDs.map(\.rawValue), forKey: pinnedKey)
         defaults.set(rotationInterval, forKey: rotationKey)
+        defaults.set(menuBarDisplayMode.rawValue, forKey: displayModeKey)
     }
 
     /// 让「菜单栏轮播」和「全国对比」跟随可见性。
@@ -471,7 +492,8 @@ final class AppState: ObservableObject {
 
     func startRotation() {
         stopRotation()
-        guard pinnedIDs.count > 1 else { return }     // 只有一个 pin 时不起计时器
+        // Logo 模式没数字可轮播；单 pin 也不启动计时器。
+        guard menuBarDisplayMode == .metrics, pinnedIDs.count > 1 else { return }
         rotationTask = Task { [weak self] in
             while !Task.isCancelled {
                 let interval = self?.rotationInterval ?? 4

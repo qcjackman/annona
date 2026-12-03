@@ -10,7 +10,10 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "Annona",
-            path: "Sources/Annona"
+            path: "Sources/Annona",
+            // 菜单栏单色 Logo。开发期用 Bundle.module，打包 .app 时由 build-app.sh
+            // 再复制一份到 Contents/Resources，供 Bundle.main 优先读取。
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "AnnonaTests",

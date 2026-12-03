@@ -234,8 +234,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 自建状态栏项（替代 MenuBarExtra，见 StatusBarController 里的说明）
         statusBar = StatusBarController(state: AppState.shared)
 
-        // 每天最多一次的更新检查（开关在设置页）；检测到新版时按用户设置自动安装
-        Task { await UpdateChecker.shared.autoCheckIfNeeded() }
         // 上次更新留下的回滚副本，确认新版本已正常启动后才清理
         UpdateInstaller.cleanupBackupIfNeeded()
 
@@ -251,6 +249,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             AppState.shared.startRotation()
             await AppState.shared.refresh()
+
+            // 更新检查排在首屏数据刷新之后，再留 3 秒缓冲，
+            // 避免和用户最关心的油价刷新抢网络；开关关闭时这里会直接返回。
+            try? await Task.sleep(for: .seconds(3))
+            await UpdateChecker.shared.checkOnLaunchIfEnabled()
         }
     }
 

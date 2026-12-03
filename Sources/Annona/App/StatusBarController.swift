@@ -32,10 +32,28 @@ final class StatusBarController: NSObject {
 
         configureButton()
         configurePopover()
-        observeLabel()
+        observeState()
     }
 
     // MARK: 菜单栏按钮
+
+    /// 白色单色 Logo。作为 template 绘制：深色菜单栏下呈白色，浅色下自动转黑，
+    /// 始终有足够对比度；PNG 只提供轮廓与透明度，颜色交给系统。
+    private static let menuBarLogo: NSImage = {
+        let url = Bundle.main.url(forResource: "MenuBarLogo", withExtension: "png")
+            ?? Bundle.module.url(forResource: "MenuBarLogo", withExtension: "png")
+        let image: NSImage
+        if let url, let loaded = NSImage(contentsOf: url) {
+            image = loaded
+        } else {
+            // 资源缺失时仍保持图标形态，不让菜单栏退化成一个空按钮
+            image = NSImage(systemSymbolName: "drop.fill", accessibilityDescription: "Annona")
+                ?? NSImage()
+        }
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        return image
+    }()
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
@@ -44,22 +62,32 @@ final class StatusBarController: NSObject {
         // 左键开面板，右键给一个退出入口（无 Dock 图标时必须有地方能关掉它）
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
-        updateLabel()
+        updateMenuBarItem()
     }
 
-    /// 只刷新文字，不重建按钮，避免菜单栏闪烁
-    private func updateLabel() {
-        statusItem.button?.title = state.labelText
+    /// 只刷新按钮内容，不重建按钮，避免菜单栏闪烁。
+    private func updateMenuBarItem() {
+        guard let button = statusItem.button else { return }
+        switch state.menuBarDisplayMode {
+        case .metrics:
+            button.image = nil
+            button.title = state.labelText
+            button.toolTip = "Annona · \(state.labelText)"
+        case .logo:
+            button.title = ""
+            button.image = Self.menuBarLogo
+            button.toolTip = "Annona · 点击打开面板"
+        }
     }
 
-    /// 菜单栏文案依赖 quotes 与轮播下标（都不是 @Published 的独立属性），
+    /// 菜单栏内容依赖 quotes、轮播下标与显示模式（都不是 @Published 的独立属性），
     /// 所以在 objectWillChange 之后异步读一次计算值。
-    private func observeLabel() {
+    private func observeState() {
         cancellable = state.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 // 下一轮 runloop 再读，此时 @Published 已经写入
-                DispatchQueue.main.async { self?.updateLabel() }
+                DispatchQueue.main.async { self?.updateMenuBarItem() }
             }
     }
 

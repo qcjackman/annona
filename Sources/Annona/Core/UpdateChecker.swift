@@ -65,7 +65,7 @@ final class UpdateChecker: ObservableObject {
     @Published private(set) var status: Status = .idle
     @Published private(set) var lastCheckedAt: Date?
 
-    /// 自动检查：每天最多一次。默认开启。
+    /// 启动时自动检查。默认开启。
     @Published var autoCheck: Bool = AppDefaults.shared
         .object(forKey: "autoCheckUpdate") as? Bool ?? true {
         didSet {
@@ -92,10 +92,10 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
-    /// 启动时调用：距上次检查超过 24 小时才真的发请求
-    func autoCheckIfNeeded() async {
+    /// 启动时调用：用户勾选了自动检查就发一次请求。
+    /// 不再按 24 小时节流——用户要的就是「启动后查一次」，上次检查结果只用于展示。
+    func checkOnLaunchIfEnabled() async {
         guard autoCheck else { return }
-        if let last = lastCheckedAt, Date().timeIntervalSince(last) < 24 * 3600 { return }
         await check()
     }
 

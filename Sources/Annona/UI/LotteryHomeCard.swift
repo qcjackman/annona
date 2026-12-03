@@ -24,7 +24,7 @@ struct LotteryHomeCard: View {
             Divider().overlay(Tokens.hairline).padding(.vertical, 6)
             chaseSection
 
-            Text("数据来自官方开奖接口 · 理性购彩")
+            Text("数据来自官方开奖接口 · 不提供购彩 · 理性购彩")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .padding(.top, 6)

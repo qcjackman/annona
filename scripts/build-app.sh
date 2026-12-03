@@ -68,6 +68,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Annona"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/Annona.icns" "$APP/Contents/Resources/Annona.icns"
+cp "$ROOT/Sources/Annona/Resources/MenuBarLogo.png" "$APP/Contents/Resources/MenuBarLogo.png"
 
 echo "==> 注入版本号：${VERSION} (${BUILD})  ← ${VERSION_SOURCE}${DIRTY}"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
