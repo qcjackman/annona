@@ -11,6 +11,9 @@ final class NotificationCopyTests: XCTestCase {
                        "第 6138 期中了 2 注，快来看看！")
         XCTAssertEqual(NotificationCopy.lotteryWinBody(issue: "26137", count: 1),
                        "第 26137 期中了 1 注，快来看看！")
+        XCTAssertEqual(NotificationCopy.lotteryWinBody(issue: "2026138",
+                                                       date: "2026-12-01", count: 2),
+                       "第 6138 期（12-01）中了 2 注，快来看看！")
         XCTAssertFalse(NotificationCopy.lotteryWinBody(issue: "2026138", count: 2).contains("比对"))
     }
 

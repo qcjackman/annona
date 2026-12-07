@@ -222,4 +222,18 @@ final class LotteryTests: XCTestCase {
         XCTAssertEqual(hit.level, "未核对")
         XCTAssertNotNil(hit.note)
     }
+
+    func testLegacyChaseResultWithoutDrawDateStillDecodes() throws {
+        struct LegacyResult: Encodable {
+            let ticketID: UUID
+            let game: LotteryGame
+            let issue: String
+            let hit: LotteryHit
+            let checkedAt: Date
+        }
+        let legacy = LegacyResult(ticketID: UUID(), game: .ssq, issue: "2026138",
+                                  hit: .none, checkedAt: Date(timeIntervalSince1970: 0))
+        let decoded = try JSONDecoder().decode(ChaseResult.self, from: JSONEncoder().encode(legacy))
+        XCTAssertNil(decoded.drawDate, "旧版本记录没有 drawDate，不能因此整体解码失败")
+    }
 }

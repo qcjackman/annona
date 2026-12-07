@@ -179,6 +179,9 @@ struct ChaseResult: Identifiable, Codable, Hashable, Sendable {
     let ticketID: UUID
     let game: LotteryGame
     let issue: String
+    /// 该期开奖日期（接口原始 `yyyy-MM-dd`）。旧版本记录没有这个字段，
+    /// 解码为 nil 后由界面从最近开奖/历史缓存回填，避免历史记录突然空白。
+    var drawDate: String? = nil
     let hit: LotteryHit
     let checkedAt: Date
 

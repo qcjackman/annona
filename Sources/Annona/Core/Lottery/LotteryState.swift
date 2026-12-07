@@ -220,7 +220,7 @@ final class LotteryState: ObservableObject {
 
     private func compareNewIssues() async {
         var newResults: [ChaseResult] = []
-        var winners: [(LotteryGame, String, Int)] = []
+        var winners: [(game: LotteryGame, issue: String, date: String, count: Int)] = []
 
         // 关闭的彩种不比对、不通知；重新打开后按「该期有没有结果」会补上最新一期
         for game in LotteryGame.allCases where visibleGames.contains(game) {
@@ -236,15 +236,17 @@ final class LotteryState: ObservableObject {
             for ticket in pending {
                 let hit = LotteryRules.hit(ticket: ticket, draw: latest)
                 newResults.append(ChaseResult(ticketID: ticket.id, game: game,
-                                              issue: latest.issue, hit: hit,
-                                              checkedAt: .now))
+                                              issue: latest.issue, drawDate: latest.date,
+                                              hit: hit, checkedAt: .now))
             }
             // 通知只在最新期号第一次出现时发；后来补加的追号不再重复打扰
             if lastCompared[game] != latest.issue, notifyOnWin {
                 let winCount = newResults.filter {
                     $0.game == game && $0.issue == latest.issue && $0.hit.isWin
                 }.count
-                if winCount > 0 { winners.append((game, latest.issue, winCount)) }
+                if winCount > 0 {
+                    winners.append((game: game, issue: latest.issue, date: latest.date, count: winCount))
+                }
             }
             lastCompared[game] = latest.issue
         }
@@ -253,8 +255,9 @@ final class LotteryState: ObservableObject {
         if !lastCompared.isEmpty {
             defaults.set(try? JSONEncoder().encode(lastCompared), forKey: comparedKey)
         }
-        for (game, issue, count) in winners {
-            await NotificationManager.shared.notifyLotteryWin(game: game, issue: issue, count: count)
+        for winner in winners {
+            await NotificationManager.shared.notifyLotteryWin(game: winner.game, issue: winner.issue,
+                                                               date: winner.date, count: winner.count)
         }
     }
 

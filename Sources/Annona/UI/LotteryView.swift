@@ -274,36 +274,45 @@ struct LotteryView: View {
                         Circle()
                             .fill(ticket.enabled ? Tokens.down : Tokens.textDisabled)
                             .frame(width: 5, height: 5)
-                        LotteryBalls(ticket: ticket, draw: latestDraw,
-                                     highlighted: result?.hit.isWin == true)
-                            .foregroundStyle(ticket.enabled ? Tokens.textPrimary : Tokens.textTertiary)
-                            .opacity(ticket.enabled ? 1 : 0.45)
-                        if let result, result.hit.isWin {
-                            Text(result.hit.level)
-                                .font(Tokens.Font.micro)
-                                .foregroundStyle(Tokens.bannerText)
-                                .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                LotteryBalls(ticket: ticket, draw: latestDraw,
+                                             highlighted: result?.hit.isWin == true)
+                                    .foregroundStyle(ticket.enabled ? Tokens.textPrimary : Tokens.textTertiary)
+                                    .opacity(ticket.enabled ? 1 : 0.45)
+                                if let result, result.hit.isWin {
+                                    Text(result.hit.level)
+                                        .font(Tokens.Font.micro)
+                                        .foregroundStyle(Tokens.bannerText)
+                                        .lineLimit(1)
+                                }
+                                Spacer(minLength: 2)
+                                Button {
+                                    chase.toggle(ticket.id)
+                                    if !ticket.enabled { Task { await lottery.compareNow() } }
+                                } label: {
+                                    Image(systemName: ticket.enabled ? "checkmark.circle.fill" : "circle")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(ticket.enabled ? Tokens.down : Tokens.textTertiary)
+                                }
+                                .buttonStyle(.plain)
+                                Button {
+                                    chase.remove(ticket.id)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.system(size: 10))
+                                        .foregroundStyle(Tokens.textTertiary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            if let latestDraw {
+                                Text("第 \(LotteryFormat.issue(latestDraw.issue)) 期 · \(LotteryFormat.date(latestDraw.date))")
+                                    .font(Tokens.Font.micro)
+                                    .foregroundStyle(Tokens.textTertiary)
+                            }
                         }
-                        Spacer(minLength: 2)
-                        Button {
-                            chase.toggle(ticket.id)
-                            if !ticket.enabled { Task { await lottery.compareNow() } }
-                        } label: {
-                            Image(systemName: ticket.enabled ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 11))
-                                .foregroundStyle(ticket.enabled ? Tokens.down : Tokens.textTertiary)
-                        }
-                        .buttonStyle(.plain)
-                        Button {
-                            chase.remove(ticket.id)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 10))
-                                .foregroundStyle(Tokens.textTertiary)
-                        }
-                        .buttonStyle(.plain)
                     }
-                    .frame(height: 28)
+                    .frame(minHeight: 38)
                 }
             }
         }
@@ -398,13 +407,19 @@ struct LotteryView: View {
             } else {
                 ForEach(list.prefix(8)) { result in
                     let ticket = chase.tickets.first { $0.id == result.ticketID }
-                    let draw = lottery.draws[game]?.first { $0.issue == result.issue }
+                    let draw = drawForResult(result)
 
                     HStack(spacing: 6) {
-                        Text(LotteryFormat.issue(result.issue))
-                            .font(Tokens.Font.microMono)
-                            .foregroundStyle(Tokens.textTertiary)
-                            .frame(width: 44, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(LotteryFormat.issue(result.issue))
+                                .font(Tokens.Font.microMono)
+                                .foregroundStyle(Tokens.textTertiary)
+                            Text((result.drawDate ?? draw?.date).map(LotteryFormat.date) ?? "—")
+                                .font(Tokens.Font.micro)
+                                .foregroundStyle(Tokens.textTertiary)
+                        }
+                        .frame(width: 44, alignment: .leading)
+
                         if let ticket {
                             LotteryBalls(ticket: ticket, draw: draw,
                                          highlighted: result.hit.isWin)
@@ -423,10 +438,16 @@ struct LotteryView: View {
                             .foregroundStyle(result.hit.isWin ? Tokens.up : Tokens.textTertiary)
                             .frame(width: 62, alignment: .trailing)
                     }
-                    .frame(height: 26)
+                    .frame(height: 32)
                 }
             }
         }
+    }
+
+    /// 比对记录可能比首页缓存的 5 期更旧；优先从最近开奖找，找不到再看 100 期缓存。
+    private func drawForResult(_ result: ChaseResult) -> LotteryDraw? {
+        lottery.draws[result.game]?.first { $0.issue == result.issue }
+            ?? lottery.historyDraws[result.game]?.first { $0.issue == result.issue }
     }
 
     // MARK: 选项与免责

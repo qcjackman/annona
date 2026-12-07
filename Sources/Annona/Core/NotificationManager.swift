@@ -11,7 +11,12 @@ enum NotificationCopy {
     }
 
     static func lotteryWinBody(issue: String, count: Int) -> String {
-        "第 \(LotteryFormat.issue(issue)) 期中了 \(count) 注，快来看看！"
+        lotteryWinBody(issue: issue, date: nil, count: count)
+    }
+
+    static func lotteryWinBody(issue: String, date: String?, count: Int) -> String {
+        let day = date.map { "（\(LotteryFormat.date($0))）" } ?? ""
+        return "第 \(LotteryFormat.issue(issue)) 期\(day)中了 \(count) 注，快来看看！"
     }
 }
 
@@ -121,12 +126,12 @@ final class NotificationManager: ObservableObject {
 
     /// 开奖比对后出现中奖时发一条通知。同一期同一彩种用固定 identifier，
     /// 即使重复刷新也不会堆积多条。
-    func notifyLotteryWin(game: LotteryGame, issue: String, count: Int) async {
+    func notifyLotteryWin(game: LotteryGame, issue: String, date: String?, count: Int) async {
         guard authorizationGranted else { return }
 
         let content = UNMutableNotificationContent()
         content.title = NotificationCopy.lotteryWinTitle(game)
-        content.body = NotificationCopy.lotteryWinBody(issue: issue, count: count)
+        content.body = NotificationCopy.lotteryWinBody(issue: issue, date: date, count: count)
         content.sound = .default
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)

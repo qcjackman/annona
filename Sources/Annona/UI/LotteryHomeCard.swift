@@ -159,30 +159,40 @@ struct LotteryHomeCard: View {
                 .foregroundStyle(Tokens.textTertiary)
                 .frame(width: 11, alignment: .leading)
 
-            LotteryBalls(ticket: ticket, draw: latestDraw,
-                         highlighted: result?.hit.isWin == true)
-                .opacity(ticket.enabled ? 1 : 0.45)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 5) {
+                    LotteryBalls(ticket: ticket, draw: latestDraw,
+                                 highlighted: result?.hit.isWin == true)
+                        .opacity(ticket.enabled ? 1 : 0.45)
 
-            Spacer(minLength: 2)
+                    Spacer(minLength: 2)
 
-            if let result {
-                Text(result.hit.level)
-                    .font(Tokens.Font.micro)
-                    .foregroundStyle(result.hit.isWin ? Tokens.bannerText : Tokens.textTertiary)
-                    .lineLimit(1)
-                if result.hit.isWin, let amount = result.hit.amount {
-                    Text(LotteryFormat.money(amount))
-                        .font(Tokens.Font.microMono)
-                        .foregroundStyle(Tokens.up)
-                        .lineLimit(1)
+                    if let result {
+                        Text(result.hit.level)
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(result.hit.isWin ? Tokens.bannerText : Tokens.textTertiary)
+                            .lineLimit(1)
+                        if result.hit.isWin, let amount = result.hit.amount {
+                            Text(LotteryFormat.money(amount))
+                                .font(Tokens.Font.microMono)
+                                .foregroundStyle(Tokens.up)
+                                .lineLimit(1)
+                        }
+                    } else {
+                        Text(ticket.enabled ? "等开奖" : "已停用")
+                            .font(Tokens.Font.micro)
+                            .foregroundStyle(Tokens.textTertiary)
+                    }
                 }
-            } else {
-                Text(ticket.enabled ? "等开奖" : "已停用")
-                    .font(Tokens.Font.micro)
-                    .foregroundStyle(Tokens.textTertiary)
+
+                if let latestDraw {
+                    Text("第 \(LotteryFormat.issue(latestDraw.issue)) 期 · \(LotteryFormat.date(latestDraw.date))")
+                        .font(Tokens.Font.micro)
+                        .foregroundStyle(Tokens.textTertiary)
+                }
             }
         }
-        .frame(height: 25)
+        .frame(minHeight: 38)
         .contentShape(Rectangle())
         .onTapGesture { state.showingLottery = true }
     }
