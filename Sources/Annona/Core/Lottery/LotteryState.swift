@@ -1,6 +1,7 @@
 import Foundation
 
-/// 彩票模块状态：拉取近期开奖、按「最新已发布期号」增量比对追号、必要时通知。
+/// 彩票模块状态：拉取近期开奖、按「最新已发布期号」增量比对追号、必要时通知；
+/// 另提供按需加载的最近 100 期开奖记录（独立缓存，不参与轮询）。
 ///
 /// 不按日历推算期号：休市、节假日、开奖延迟都会让推算错位；
 /// 接口给出的最新已发布期号才是唯一可信的触发点。
@@ -14,6 +15,13 @@ final class LotteryState: ObservableObject {
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var lastError: String?
     @Published private(set) var lastCompared: [LotteryGame: String] = [:]
+
+    /// 最近 100 期开奖记录。与 `draws`（首页/比对用的最近 5 期）分开：
+    /// 只有用户打开「开奖记录」时才拉 100 期，避免每次 20 分钟轮询都多下两份大响应。
+    @Published private(set) var historyDraws: [LotteryGame: [LotteryDraw]] = [:]
+    @Published private(set) var historyLoadingGames: Set<LotteryGame> = []
+    @Published private(set) var historyErrors: [LotteryGame: String] = [:]
+    @Published private(set) var historyUpdatedAt: [LotteryGame: Date] = [:]
 
     /// 用户关心的彩种。允许两个都关：此时首页不显示彩票卡，彩票页显示引导。
     @Published private(set) var visibleGames: Set<LotteryGame> = Set(LotteryGame.allCases)
@@ -38,6 +46,7 @@ final class LotteryState: ObservableObject {
 
     private let defaults = AppDefaults.shared
     private let cacheKey = "lotteryDrawCache"
+    private let historyCacheKey = "lotteryHistoryCache"
     private let comparedKey = "lotteryLastCompared"
     private let visibleKey = "lotteryVisibleGames"
     private let ttl: TimeInterval = 20 * 60
@@ -60,6 +69,15 @@ final class LotteryState: ObservableObject {
                 if !batch.isEmpty { draws[game] = batch }
             }
             lastRefresh = list.map(\.fetchedAt).max()
+        }
+        if let data = defaults.data(forKey: historyCacheKey),
+           let list = try? JSONDecoder().decode([LotteryDraw].self, from: data) {
+            for game in LotteryGame.allCases {
+                let batch = list.filter { $0.game == game }
+                guard !batch.isEmpty else { continue }
+                historyDraws[game] = Array(Self.sorted(batch).prefix(100))
+                historyUpdatedAt[game] = batch.map(\.fetchedAt).max()
+            }
         }
         if let data = defaults.data(forKey: comparedKey),
            let map = try? JSONDecoder().decode([LotteryGame: String].self, from: data) {
@@ -98,7 +116,7 @@ final class LotteryState: ObservableObject {
         defer { isRefreshing = false }
 
         var outcomes: [FetchOutcome] = []
-        let providers: [any LotteryProvider] = [SSQProvider(), DLTProvider()]
+        let providers = LotteryGame.allCases.map { provider(for: $0) }
         await withTaskGroup(of: FetchOutcome.self) { group in
             for provider in providers {
                 group.addTask {
@@ -123,6 +141,9 @@ final class LotteryState: ObservableObject {
                     var refreshed = batch
                     for i in refreshed.indices { refreshed[i].fetchedAt = .now }
                     draws[outcome.game] = refreshed
+                    // 如果用户已经打开过 100 期页面，把最新几期并进去，
+                    // 不用等下次打开页面再看到新开奖。
+                    mergeHistory(refreshed, for: outcome.game)
                 }
             }
         }
@@ -135,6 +156,62 @@ final class LotteryState: ObservableObject {
         }
 
         await compareNewIssues()
+    }
+
+    // MARK: - 最近 100 期
+
+    /// 拉取指定彩种最近 100 期。有缓存先展示，再按 TTL 决定是否联网；
+    /// 切换彩种时旧请求会被取消，取消不当成失败。
+    func loadHistory(for game: LotteryGame, force: Bool = false) async {
+        guard !historyLoadingGames.contains(game) else { return }
+        if !force, historyDraws[game] != nil, let updated = historyUpdatedAt[game],
+           Date().timeIntervalSince(updated) < ttl {
+            return
+        }
+
+        historyLoadingGames.insert(game)
+        historyErrors[game] = nil
+        defer { historyLoadingGames.remove(game) }
+
+        do {
+            let batch = try await provider(for: game).fetchRecent(count: 100)
+            var refreshed = Self.sorted(batch)
+            for i in refreshed.indices { refreshed[i].fetchedAt = .now }
+            historyDraws[game] = Array(refreshed.prefix(100))
+            historyUpdatedAt[game] = .now
+            saveHistory()
+        } catch is CancellationError {
+            // 快速切换彩种时旧请求会被取消，不当作失败
+        } catch let error as URLError where error.code == .cancelled {
+            // 同上
+        } catch {
+            historyErrors[game] = error.localizedDescription
+        }
+    }
+
+    private func provider(for game: LotteryGame) -> any LotteryProvider {
+        switch game {
+        case .ssq: return SSQProvider()
+        case .dlt: return DLTProvider()
+        }
+    }
+
+    private func mergeHistory(_ batch: [LotteryDraw], for game: LotteryGame) {
+        guard let cached = historyDraws[game], !cached.isEmpty else { return }
+        var byIssue = Dictionary(cached.map { ($0.issue, $0) }, uniquingKeysWith: { _, new in new })
+        for draw in batch { byIssue[draw.issue] = draw }
+        historyDraws[game] = Array(Self.sorted(Array(byIssue.values)).prefix(100))
+        saveHistory()
+    }
+
+    private func saveHistory() {
+        let all = historyDraws.values.flatMap { $0 }
+        guard !all.isEmpty else { return }
+        defaults.set(try? JSONEncoder().encode(all), forKey: historyCacheKey)
+    }
+
+    private static func sorted(_ list: [LotteryDraw]) -> [LotteryDraw] {
+        list.sorted { (Int($0.issue) ?? 0) > (Int($1.issue) ?? 0) }
     }
 
     /// 每个彩种只对「尚无比对结果的追号」补比对。
@@ -208,13 +285,15 @@ final class LotteryState: ObservableObject {
         var failed = false
         for provider in providers {
             do {
-                let batch = try await provider.fetchRecent(count: 3)
+                // 用 100 期而不是 3 期：顺带验证「最近 100 期」页面依赖的分页上限仍然可用。
+                let batch = try await provider.fetchRecent(count: 100)
                 guard let latest = batch.first else {
                     print("\(provider.game.displayName)：无已开奖记录")
                     failed = true
                     continue
                 }
                 print("\(provider.game.displayName)：\(latest.issue) \(latest.date) \(latest.numbersText)")
+                print("  历史可读 \(batch.count) 期（\(batch.last?.issue ?? "-") … \(latest.issue)）")
                 print("  奖级金额 \(latest.prizeAmounts.count) 项；规则版本 \(latest.ruleVersion.rawValue)")
                 if provider.game == .ssq {
                     print("  福运奖：\(latest.fuYunActive ? "生效" : "未生效")")

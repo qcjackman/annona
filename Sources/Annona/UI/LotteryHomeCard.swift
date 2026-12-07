@@ -24,7 +24,7 @@ struct LotteryHomeCard: View {
             Divider().overlay(Tokens.hairline).padding(.vertical, 6)
             chaseSection
 
-            Text("数据来自官方开奖接口 · 不提供购彩 · 理性购彩")
+            Text("开奖数据来自官方 · 不提供购彩 · 理性购彩")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .padding(.top, 6)
@@ -42,7 +42,7 @@ struct LotteryHomeCard: View {
             PanelSectionCaption(text: "彩票 · 追号")
             Spacer(minLength: 4)
             if lottery.lastError != nil {
-                Text("接口异常")
+                Text("暂时没取到")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.warn)
             }
@@ -94,7 +94,7 @@ struct LotteryHomeCard: View {
                         .lineLimit(1)
                 }
             } else {
-                Text("开奖结果待更新")
+                Text("开奖结果还没更新")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
                 Spacer(minLength: 2)
@@ -136,7 +136,7 @@ struct LotteryHomeCard: View {
             } else {
                 ForEach(tickets) { ticket in ticketRow(ticket) }
                 if visibleTickets.count > tickets.count {
-                    Text("另有 \(visibleTickets.count - tickets.count) 注，点「全部」查看")
+                    Text("还有 \(visibleTickets.count - tickets.count) 注，点「全部」看")
                         .font(Tokens.Font.micro)
                         .foregroundStyle(Tokens.textTertiary)
                         .padding(.top, 2)
@@ -177,7 +177,7 @@ struct LotteryHomeCard: View {
                         .lineLimit(1)
                 }
             } else {
-                Text(ticket.enabled ? "待比对" : "已停用")
+                Text(ticket.enabled ? "等开奖" : "已停用")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
             }

@@ -219,7 +219,7 @@ final class LotteryTests: XCTestCase {
         let hit = LotteryRules.hit(
             ticket: ticket(.ssq, front: [1, 2, 3, 4, 5, 6], back: [7]), draw: legacy
         )
-        XCTAssertEqual(hit.level, "未比对")
+        XCTAssertEqual(hit.level, "未核对")
         XCTAssertNotNil(hit.note)
     }
 }

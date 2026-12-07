@@ -12,11 +12,29 @@ struct LotteryView: View {
 
     @State private var game: LotteryGame = .ssq
     @State private var showAddForm = false
+    @State private var showingHistory = false
     @State private var frontInput = ""
     @State private var backInput = ""
     @State private var formError: String?
 
     var body: some View {
+        Group {
+            if showingHistory {
+                LotteryHistoryView(selection: $game) {
+                    showingHistory = false
+                }
+            } else {
+                mainPage
+            }
+        }
+        .frame(width: Tokens.Size.panelWidth)
+        .background(Tokens.window)
+        .task { await lottery.refreshIfNeeded() }
+        .onAppear { ensureGameVisible() }
+        .onChange(of: lottery.visibleGames) { _, _ in ensureGameVisible() }
+    }
+
+    private var mainPage: some View {
         VStack(alignment: .leading, spacing: 0) {
             navBar
 
@@ -49,11 +67,6 @@ struct LotteryView: View {
                 }
             }
         }
-        .frame(width: Tokens.Size.panelWidth)
-        .background(Tokens.window)
-        .task { await lottery.refreshIfNeeded() }
-        .onAppear { ensureGameVisible() }
-        .onChange(of: lottery.visibleGames) { _, _ in ensureGameVisible() }
     }
 
     private var noGamesState: some View {
@@ -61,10 +74,10 @@ struct LotteryView: View {
             Image(systemName: "ticket")
                 .font(.system(size: 22, weight: .light))
                 .foregroundStyle(Tokens.textTertiary)
-            Text("两个彩种都已关闭")
+            Text("两个彩种都关着")
                 .font(Tokens.Font.caption)
                 .foregroundStyle(Tokens.textSecondary)
-            Text("到设置 → 彩票彩种里打开")
+            Text("去设置里打开一个吧")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
             Button("去设置") {
@@ -142,7 +155,7 @@ struct LotteryView: View {
                     .foregroundStyle(Tokens.textTertiary)
                 Spacer(minLength: 4)
                 if let issue = lottery.lastCompared[game] {
-                    Text("已比对 \(LotteryFormat.issue(issue))")
+                    Text("已核对 \(LotteryFormat.issue(issue))")
                         .font(Tokens.Font.microMono)
                         .foregroundStyle(Tokens.down)
                 }
@@ -163,7 +176,7 @@ struct LotteryView: View {
                     }
                 }
             } else {
-                Text("尚无开奖数据")
+                Text("还没有开奖数据")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
             }
@@ -180,7 +193,23 @@ struct LotteryView: View {
 
     private var recentDraws: some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionTitle("最近开奖")
+            HStack(spacing: 4) {
+                sectionTitle("最近开奖")
+                Spacer(minLength: 4)
+                Button {
+                    showingHistory = true
+                } label: {
+                    HStack(spacing: 2) {
+                        Text("最近 100 期")
+                            .font(Tokens.Font.micro)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 8, weight: .semibold))
+                    }
+                    .foregroundStyle(Tokens.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .help("查看最近 100 期开奖记录")
+            }
             let list = lottery.draws[game] ?? []
             if list.isEmpty {
                 Text("正在获取开奖结果…")
@@ -338,7 +367,7 @@ struct LotteryView: View {
                 .controlSize(.small)
                 .padding(.top, 6)
 
-                Text("只支持单式；号码可空格或逗号分隔，前导零可省略。")
+                Text("只支持单式；号码用空格或逗号隔开，前面的 0 可以不写。")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -347,12 +376,12 @@ struct LotteryView: View {
         }
     }
 
-    // MARK: 最近比对
+    // MARK: 最近核对
 
     private var recentResults: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                sectionTitle("最近比对")
+                sectionTitle("最近核对")
                 Spacer(minLength: 4)
                 if !chase.results(for: game).isEmpty {
                     Button("清空") { chase.clearResults() }
@@ -363,7 +392,7 @@ struct LotteryView: View {
             }
             let list = chase.results(for: game)
             if list.isEmpty {
-                Text("有追号后，每期开奖会自动比对")
+                Text("添加追号后，每期开奖自动帮你核对")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
             } else {
@@ -380,7 +409,7 @@ struct LotteryView: View {
                             LotteryBalls(ticket: ticket, draw: draw,
                                          highlighted: result.hit.isWin)
                         } else {
-                            Text("已删除")
+                            Text("号码已删除")
                                 .font(Tokens.Font.microMono)
                                 .foregroundStyle(Tokens.textTertiary)
                         }
@@ -405,7 +434,7 @@ struct LotteryView: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text("自动比对（每 20 分钟）")
+                Text("自动核对（每 20 分钟）")
                     .font(Tokens.Font.body)
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer(minLength: 6)
@@ -415,7 +444,7 @@ struct LotteryView: View {
                     .controlSize(.mini)
             }
             HStack(spacing: 6) {
-                Text("中奖时通知")
+                Text("中奖了提醒我")
                     .font(Tokens.Font.body)
                     .foregroundStyle(Tokens.textPrimary)
                 Spacer(minLength: 6)
@@ -424,7 +453,7 @@ struct LotteryView: View {
                     .toggleStyle(.switch)
                     .controlSize(.mini)
             }
-            Text("本工具仅展示官方开奖结果与本机号码比对，不提供购彩、下单或兑奖服务；结果以官方公告为准，不构成购彩建议或兑奖凭证。理性购彩，量力而行。")
+            Text("这里只展示官方开奖结果和你保存的号码，不提供购彩、下单或兑奖服务；结果以官方公告为准，不构成购彩建议或兑奖凭证。理性购彩，量力而行。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

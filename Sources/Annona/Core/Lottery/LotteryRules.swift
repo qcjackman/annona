@@ -9,13 +9,13 @@ enum LotteryRules {
 
     static func hit(ticket: ChaseTicket, draw: LotteryDraw) -> LotteryHit {
         guard ticket.game == draw.game else {
-            return .unsupported("彩种不一致，未比对")
+            return .unsupported("彩种不一致，没法核对")
         }
         guard draw.ruleVersion == .current2026 else {
             return .unsupported(draw.ruleVersion.note ?? "规则版本不支持")
         }
         guard ticket.isValid else {
-            return .unsupported("追号号码不合法，未比对")
+            return .unsupported("号码格式不对，没法核对")
         }
 
         let f = Set(ticket.front).intersection(Set(draw.front)).count

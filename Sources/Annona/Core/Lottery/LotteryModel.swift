@@ -166,7 +166,7 @@ struct LotteryHit: Codable, Hashable, Sendable {
                                  frontMatched: 0, backMatched: 0, note: nil)
 
     static func unsupported(_ reason: String) -> LotteryHit {
-        LotteryHit(level: "未比对", amount: nil, frontMatched: 0, backMatched: 0, note: reason)
+        LotteryHit(level: "未核对", amount: nil, frontMatched: 0, backMatched: 0, note: reason)
     }
 
     var displayAmount: String {

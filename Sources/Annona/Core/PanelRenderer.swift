@@ -70,6 +70,13 @@ enum PanelRenderer {
         capture(view, to: path)
     }
 
+    /// 最近 100 期页面：检查列头、号码列宽度和长列表首屏
+    static func renderLotteryHistory(game: LotteryGame = .ssq, to path: String) {
+        let view = LotteryHistoryView(selection: .constant(game), onBack: {})
+            .background(Tokens.window)
+        capture(view, to: path)
+    }
+
     static func renderSettings(to path: String) {
         let view = SettingsView()
             .environmentObject(AppState.shared)

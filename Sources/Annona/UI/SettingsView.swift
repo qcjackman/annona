@@ -263,7 +263,7 @@ struct SettingsView: View {
             .padding(.top, 4)
 
             if state.menuBarDisplayMode == .metrics {
-                Text("选中多项时按间隔轮播，最多 3 项")
+                Text("多选时按间隔轮播，最多 3 项")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
                     .padding(.top, 12)
@@ -312,7 +312,7 @@ struct SettingsView: View {
                 .frame(height: 30)
                 .padding(.top, 6)
             } else {
-                Text("菜单栏只显示单色 Logo，点击仍可打开面板。")
+                Text("菜单栏只留一个 Logo，点一下照常打开面板。")
                     .font(Tokens.Font.micro)
                     .foregroundStyle(Tokens.textTertiary)
                     .padding(.top, 12)
@@ -399,7 +399,7 @@ struct SettingsView: View {
                 }
                 .frame(height: 28)
             }
-            Text("关闭后首页与彩票页不再显示该彩种，自动比对和通知也会跳过。")
+            Text("关掉后首页和彩票页都不显示，也不会自动核对和提醒。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -446,7 +446,7 @@ struct SettingsView: View {
                         .font(Tokens.Font.body)
                         .foregroundStyle(Tokens.textPrimary)
                     if notifier.isEnabled && !notifier.authorizationGranted {
-                        Text("通知被拒，去系统设置 → 通知中允许")
+                        Text("通知没被允许，去系统设置 → 通知里打开")
                             .font(Tokens.Font.micro)
                             .foregroundStyle(Tokens.warn)
                             .fixedSize(horizontal: false, vertical: true)
@@ -561,7 +561,7 @@ struct SettingsView: View {
             }
             .frame(height: 30)
 
-            Text("自动安装会校验 GitHub 资产的 sha256、包内版本与签名，完成后自动重启。")
+            Text("自动安装前会核对安装包的校验值、版本和签名，装好后自动重启。")
                 .font(Tokens.Font.micro)
                 .foregroundStyle(Tokens.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

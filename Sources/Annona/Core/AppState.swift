@@ -93,7 +93,7 @@ final class AppState: ObservableObject {
     /// 菜单栏是显示指标还是只显示 Logo。切换后立即生效并持久化。
     @Published var menuBarDisplayMode: MenuBarDisplayMode = .metrics {
         didSet {
-            defaults.set(menuBarDisplayMode.rawValue, forKey: displayModeKey)
+            saveConfig()
             // Logo 模式下没有数字需要轮播，startRotation 会顺手停掉计时器。
             startRotation()
         }
@@ -144,9 +144,27 @@ final class AppState: ObservableObject {
     private let rotationKey = "rotationInterval"
     private let displayModeKey = "menuBarDisplayMode"
 
+    /// 恢复配置期间禁止回写。
+    ///
+    /// `@Published` 的 didSet 在 init 里赋值时同样会触发；如果一边读磁盘一边写回，
+    /// 先加载的 visibleMetricIDs 会用「尚未加载」的 pinnedIDs / 轮播间隔 /
+    /// 菜单栏模式覆盖磁盘，后面的键就再也读不到用户上次的选择——
+    /// 表现为选了 Logo 重启又变回指标轮播，轮播项与间隔也会一起丢。
+    private var isRestoringConfig = false
+
     /// 从磁盘恢复配置。健壮性：过滤未知 ID（可能来自降级版本写的旧配置），
     /// 空数组视为用户主动清空，予以保留；键不存在时用默认值。
     private func loadConfig() {
+        isRestoringConfig = true
+        defer {
+            // pinnedIDs 在 visibleMetricIDs 之后加载，这里补一次一致性校正
+            reconcileVisibility()
+            isRestoringConfig = false
+            // 所有键都读完再统一落盘：未知模式也在这里被规范化为默认值
+            saveConfig()
+            startRotation()
+        }
+
         if let raw = defaults.array(forKey: visibleKey) as? [String] {
             let ids = raw.compactMap { MetricID(rawValue: $0) }
             visibleMetricIDs = ids
@@ -163,13 +181,14 @@ final class AppState: ObservableObject {
         if let rawMode = defaults.string(forKey: displayModeKey),
            let mode = MenuBarDisplayMode(rawValue: rawMode) {
             menuBarDisplayMode = mode
+        } else {
+            menuBarDisplayMode = .metrics
         }
-        // pinnedIDs 在 visibleMetricIDs 之后加载，这里补一次一致性校正
-        reconcileVisibility()
     }
 
-    /// 写回配置。由相关 @Published 属性的 didSet 触发。
+    /// 写回配置。由相关 @Published 属性的 didSet 触发；加载配置期间跳过。
     private func saveConfig() {
+        guard !isRestoringConfig else { return }
         defaults.set(visibleMetricIDs.map(\.rawValue), forKey: visibleKey)
         defaults.set(pinnedIDs.map(\.rawValue), forKey: pinnedKey)
         defaults.set(rotationInterval, forKey: rotationKey)
@@ -492,6 +511,7 @@ final class AppState: ObservableObject {
 
     func startRotation() {
         stopRotation()
+        guard !isRestoringConfig else { return }
         // Logo 模式没数字可轮播；单 pin 也不启动计时器。
         guard menuBarDisplayMode == .metrics, pinnedIDs.count > 1 else { return }
         rotationTask = Task { [weak self] in

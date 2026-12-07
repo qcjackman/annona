@@ -87,6 +87,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
+        // 离屏渲染最近 100 期页面，用于检查长列表首屏与列宽
+        if CommandLine.arguments.contains("--render-lottery-history") {
+            Task { @MainActor in
+                await LotteryState.shared.loadHistory(for: .ssq, force: true)
+                PanelRenderer.renderLotteryHistory(game: .ssq, to: "/tmp/annona-lottery-history.png")
+                exit(0)
+            }
+            return
+        }
         // 自检：读取开机启动状态（不修改系统设置）
         if CommandLine.arguments.contains("--test-login") {
             Task { @MainActor in
@@ -182,6 +191,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     print("回到面板窗口尺寸 = \(Int(size.width)) x \(Int(size.height)) pt")
                 }
                 if !CommandLine.arguments.contains("--hold") { exit(0) }
+            }
+            return
+        }
+        // 自检：只打印启动时恢复的菜单栏配置，不联网、不写业务数据
+        if CommandLine.arguments.contains("--dump-menu-config") {
+            Task { @MainActor in
+                let state = AppState.shared
+                print("menuBarDisplayMode = \(state.menuBarDisplayMode.rawValue)")
+                print("pinnedIDs = \(state.pinnedIDs.map(\.rawValue).joined(separator: ","))")
+                print("rotationInterval = \(state.rotationInterval)")
+                exit(0)
             }
             return
         }

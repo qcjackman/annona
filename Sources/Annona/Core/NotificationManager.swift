@@ -1,6 +1,20 @@
 import Foundation
 import UserNotifications
 
+/// 通知文案集中在这里，便于保持一致，也便于测试锁住「像人说话」的语气。
+enum NotificationCopy {
+    static let fuelChangeTitle = "今天油价调整"
+    static let fuelChangeBody = "新一轮油价已生效，来看看最新价格。"
+
+    static func lotteryWinTitle(_ game: LotteryGame) -> String {
+        "\(game.displayName)中奖啦"
+    }
+
+    static func lotteryWinBody(issue: String, count: Int) -> String {
+        "第 \(LotteryFormat.issue(issue)) 期中了 \(count) 注，快来看看！"
+    }
+}
+
 /// 调价日本地通知。
 ///
 /// 产品里最有价值的时机就是「调价日 24:00 价格生效」——这是技术方案 W5 承诺、
@@ -86,8 +100,8 @@ final class NotificationManager: ObservableObject {
         guard defaults.string(forKey: lastNotifiedKey) != key else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "今日油价调整"
-        content.body = "新一轮成品油调价已生效，点开查看最新价格。"
+        content.title = NotificationCopy.fuelChangeTitle
+        content.body = NotificationCopy.fuelChangeBody
         content.sound = .default
 
         // 立即触发（1 秒后，给通知中心一点注册时间）
@@ -111,8 +125,8 @@ final class NotificationManager: ObservableObject {
         guard authorizationGranted else { return }
 
         let content = UNMutableNotificationContent()
-        content.title = "\(game.displayName) 中奖提醒"
-        content.body = "第 \(issue) 期比对到 \(count) 注中奖，点开查看明细。"
+        content.title = NotificationCopy.lotteryWinTitle(game)
+        content.body = NotificationCopy.lotteryWinBody(issue: issue, count: count)
         content.sound = .default
 
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
